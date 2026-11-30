@@ -97,15 +97,16 @@ Limitaciones reales:
 Proyecto `logitrack-express` en Supabase (región `eu-west-3`, París). Esquema versionado en `supabase/migrations/` y datos iniciales en `supabase/seed.sql`.
 
 - Tabla `packages`: mismas columnas que `WarehousePackage` en snake_case, con `CHECK` para prioridad, estado, peso y formato `LTK-XXXX-ES`.
-- Tabla `package_activity`: historial de cambios de estado, rellenado por el trigger `packages_status_audit`.
+- Tabla `package_activity`: historial de cambios de estado. La app registra cada cambio insertando una fila; el trigger `package_activity_apply` lo aplica al paquete en la misma transacción y lo rechaza si el paquete ya no está en el estado de origen (otra tablet lo cambió). Deshacer borra la fila (solo cambios de las últimas 24 h) y el trigger `package_activity_revert` devuelve el paquete al estado anterior. El estado del paquete no se puede modificar directamente.
+- Tabla `package_notes`: notas de inspección; solo alta y lectura, la hora la pone el servidor.
 - Tabla `hubs`: catálogo de hubs (nombre, sigla IATA, coordenadas, hub central, posición del rótulo y curvatura de la ruta en el mapa). Solo lectura para la app; `packages.destination_hub` es clave foránea a `hubs.name`.
-- Seguridad (RLS activado en ambas tablas): lectura pública; el rol anónimo puede dar de alta paquetes solo en estado `IN_TRANSIT` (política `packages_insert_in_transit`) y tiene `UPDATE` únicamente sobre las columnas `status` y `destination_hub`; `DELETE` denegado. Las notas de inspección no se guardan: viven en memoria durante el turno. Comprobado con `curl` contra la API REST: cambiar `weight_kg` o borrar devuelve `42501 permission denied`; un estado inválido devuelve `23514` (CHECK). Los avisos de seguridad de Supabase (advisors) quedan a 0.
+- Seguridad (RLS activado en ambas tablas): lectura pública; el rol anónimo puede dar de alta paquetes solo en estado `IN_TRANSIT` (política `packages_insert_in_transit`) y tiene `UPDATE` únicamente sobre la columna `destination_hub`; el estado cambia solo a través de `package_activity`; `DELETE` de paquetes denegado. Comprobado con `curl` contra la API REST: cambiar `weight_kg` o borrar devuelve `42501 permission denied`; un estado inválido devuelve `23514` (CHECK). Los avisos de seguridad de Supabase (advisors) quedan a 0.
 
 En la app (`src/services/`):
 
 - `supabaseClient.ts` crea el cliente con `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`. Son valores públicos por diseño (van en el bundle). La app no contiene datos: sin estas variables arranca con la lista vacía y avisa de que no hay base de datos configurada.
 - `packageRepository.ts` define el contrato `PackageRepository` y el adaptador de Supabase; valida cada fila en tiempo de ejecución antes de convertirla al modelo.
-- `packageStore.ts` aplica cada cambio de estado, alta de envío o desvío de hub de forma optimista y lo guarda en Supabase; si la escritura falla, revierte ese cambio. Ajustes muestra el origen de los datos y «Restablecer turno» recarga los paquetes desde la base de datos.
+- `packageStore.ts` aplica cada cambio de estado, alta de envío o desvío de hub de forma optimista y lo guarda en Supabase; si la escritura falla, revierte ese cambio. Historial y notas también se guardan y se recuperan al recargar. Ajustes muestra el origen de los datos y «Restablecer turno» recarga paquetes, historial y notas desde la base de datos.
 
 Tests: los unitarios usan datos propios en `src/test/fixtures.ts` (nunca entran en la app) para no modificar la base de datos real; `src/services/supabase.integration.test.ts` lee la base de datos real sin escribir (se omite si faltan las variables). La sonda `scripts/a11y-probe.mjs` lee datos reales y bloquea cualquier escritura.
 
