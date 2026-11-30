@@ -14,6 +14,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Valores públicos de Supabase (la seguridad la ponen las políticas RLS):
+# el build lee los datos reales y los tests de integración solo leen.
+env:
+  VITE_SUPABASE_URL: https://wpkohgfswsvmnqdumggh.supabase.co
+  VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_h5b7_LiLomUrkdNncsh4gA_Lh8ORkv7
+
 jobs:
   verify:
     runs-on: ubuntu-latest
