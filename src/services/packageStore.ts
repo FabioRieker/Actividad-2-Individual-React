@@ -8,6 +8,11 @@ import type {
   WarehousePackage,
 } from '../models/package.model';
 
+import type { PackageRepository } from './packageRepository';
+
+/** Origen de los datos que muestra la interfaz. */
+export type DataSource = 'local' | 'loading' | 'remote' | 'error';
+
 function createMock(): readonly WarehousePackage[] {
   const packages: readonly WarehousePackage[] = [
     {
@@ -92,10 +97,13 @@ function createMock(): readonly WarehousePackage[] {
  */
 let state: readonly WarehousePackage[] = createMock();
 let history: readonly ActivityEntry[] = Object.freeze([]);
+/** Notas de inspección: viven solo en memoria durante el turno (no se guardan en Supabase). */
 let notes: readonly PackageNote[] = Object.freeze([]);
 let entrySeq = 0;
 let pkgSeq = 8;
 let noteSeq = 0;
+let source: DataSource = 'local';
+let repository: PackageRepository | null = null;
 const listeners = new Set<() => void>();
 
 function notify(): void {
@@ -106,9 +114,16 @@ function setStatus(id: string, status: PackageStatus): void {
   state = Object.freeze(state.map((p) => (p.id === id ? Object.freeze({ ...p, status }) : p)));
 }
 
-function nextUuid(seq: number): string {
-  const hex = seq.toString(16).padStart(4, '0');
-  return `8a4d2f90-3c1b-4e7a-9b20-1d4e6f8a${hex}`;
+function setHub(id: string, destinationHub: string): void {
+  state = Object.freeze(state.map((p) => (p.id === id ? Object.freeze({ ...p, destinationHub }) : p)));
+}
+
+/** Mayor número secuencial de los códigos LTK-XXXX-ES cargados (para continuar la serie). */
+function highestTrackingSeq(packages: readonly WarehousePackage[]): number {
+  return packages.reduce((max, p) => {
+    const match = /^LTK-(\d{4})-ES$/.exec(p.trackingCode);
+    return match?.[1] ? Math.max(max, Number(match[1])) : max;
+  }, 0);
 }
 
 export function subscribe(listener: () => void): () => void {
@@ -127,9 +142,49 @@ export function getActivitySnapshot(): readonly ActivityEntry[] {
   return history;
 }
 
-/** Notas de inspección registradas por los operarios. */
+/** Notas de inspección registradas por los operarios durante el turno. */
 export function getNotesSnapshot(): readonly PackageNote[] {
   return notes;
+}
+
+/** Origen actual de los datos (mock local, cargando, base de datos o error). */
+export function getDataSourceSnapshot(): DataSource {
+  return source;
+}
+
+/**
+ * Conecta el store a un repositorio persistente: carga los paquetes y, desde
+ * ese momento, cada cambio de estado, alta o desvío se guarda también en la base de datos.
+ * Si la carga falla se conservan los datos locales y el origen pasa a 'error'.
+ */
+export async function connectRepository(repo: PackageRepository): Promise<void> {
+  source = 'loading';
+  notify();
+  try {
+    const remote = await repo.list();
+    state = Object.freeze([...remote]);
+    history = Object.freeze([]);
+    pkgSeq = Math.max(pkgSeq, highestTrackingSeq(remote));
+    repository = repo;
+    source = 'remote';
+  } catch {
+    repository = null;
+    source = 'error';
+  }
+  notify();
+}
+
+/**
+ * Ejecuta una escritura remota tras el cambio optimista local. Sin repositorio no hace nada;
+ * si la escritura falla, aplica `rollback`, marca el origen como 'error' y notifica.
+ */
+function persist(write: (repo: PackageRepository) => Promise<void>, rollback: () => void): void {
+  if (!repository) return;
+  write(repository).catch(() => {
+    rollback();
+    source = 'error';
+    notify();
+  });
 }
 
 /**
@@ -153,6 +208,13 @@ export function updateStatus(id: string, newStatus: PackageStatus): void {
   setStatus(id, newStatus);
   history = Object.freeze([...history, entry]);
   notify();
+  persist(
+    (repo) => repo.setStatus(id, newStatus),
+    () => {
+      setStatus(id, entry.from);
+      history = Object.freeze(history.filter((h) => h.id !== entry.id));
+    },
+  );
 }
 
 /** Registra un nuevo paquete en tránsito con código secuencial LTK-XXXX-ES. */
@@ -160,7 +222,7 @@ export function addPackage(input: NewPackageInput): WarehousePackage {
   pkgSeq += 1;
   const weight = Math.max(0.1, Math.round(input.weightKg * 100) / 100);
   const created: WarehousePackage = Object.freeze({
-    id: nextUuid(pkgSeq),
+    id: crypto.randomUUID(),
     trackingCode: `LTK-${String(pkgSeq).padStart(4, '0')}-ES`,
     destinationHub: input.destinationHub.trim(),
     weightKg: weight,
@@ -170,6 +232,12 @@ export function addPackage(input: NewPackageInput): WarehousePackage {
   });
   state = Object.freeze([created, ...state]);
   notify();
+  persist(
+    (repo) => repo.create(created),
+    () => {
+      state = Object.freeze(state.filter((p) => p.id !== created.id));
+    },
+  );
   return created;
 }
 
@@ -180,11 +248,16 @@ export function reroutePackage(id: string, destinationHub: string): void {
   if (!target || !cleanHub || target.destinationHub === cleanHub) {
     return;
   }
-  state = Object.freeze(state.map((p) => (p.id === id ? Object.freeze({ ...p, destinationHub: cleanHub }) : p)));
+  const previousHub = target.destinationHub;
+  setHub(id, cleanHub);
   notify();
+  persist(
+    (repo) => repo.setHub(id, cleanHub),
+    () => setHub(id, previousHub),
+  );
 }
 
-/** Añade una nota de inspección con marca temporal a un paquete. */
+/** Añade una nota de inspección con marca temporal (solo en memoria del turno). */
 export function addNote(packageId: string, text: string): void {
   const clean = text.trim();
   if (!clean || !state.some((p) => p.id === packageId)) {
@@ -210,10 +283,37 @@ export function undoLast(): ActivityEntry | undefined {
   setStatus(last.packageId, last.from);
   history = Object.freeze(history.slice(0, -1));
   notify();
+  persist(
+    (repo) => repo.setStatus(last.packageId, last.from),
+    () => {
+      setStatus(last.packageId, last.to);
+      history = Object.freeze([...history, last]);
+    },
+  );
   return last;
 }
 
-/** Restablece el mock inicial y vacía historial y notas (uso en tests y reinicio de turno). */
+/**
+ * Reinicia el turno: vacía historial y notas. Con base de datos conectada vuelve a
+ * cargar los paquetes tal como están guardados; sin ella restablece el lote de demostración.
+ */
+export async function resetShift(): Promise<void> {
+  history = Object.freeze([]);
+  notes = Object.freeze([]);
+  entrySeq = 0;
+  noteSeq = 0;
+  const repo = repository;
+  if (!repo) {
+    state = createMock();
+    pkgSeq = 8;
+    notify();
+    return;
+  }
+  notify();
+  await connectRepository(repo);
+}
+
+/** Restablece el mock inicial, desconecta la base de datos y vacía historial y notas (uso en tests). */
 export function resetStore(): void {
   state = createMock();
   history = Object.freeze([]);
@@ -221,6 +321,8 @@ export function resetStore(): void {
   entrySeq = 0;
   pkgSeq = 8;
   noteSeq = 0;
+  source = 'local';
+  repository = null;
   notify();
 }
 
@@ -237,4 +339,9 @@ export function useActivity(): readonly ActivityEntry[] {
 /** Hook de lectura reactiva de las notas de inspección. */
 export function useNotes(): readonly PackageNote[] {
   return useSyncExternalStore(subscribe, getNotesSnapshot);
+}
+
+/** Hook de lectura reactiva del origen de los datos. */
+export function useDataSource(): DataSource {
+  return useSyncExternalStore(subscribe, getDataSourceSnapshot);
 }

@@ -13,7 +13,8 @@ import { useState } from 'react';
 import packageInfo from '../../package.json';
 import { useFocusHeading } from '../hooks/useFocusHeading';
 import { usePageEnter } from '../hooks/usePageEnter';
-import { resetStore, usePackages } from '../services/packageStore';
+import { resetShift, useDataSource, usePackages } from '../services/packageStore';
+import type { DataSource } from '../services/packageStore';
 import { applyTheme, getStoredTheme, isThemePreference, saveTheme } from '../services/theme';
 import type { ThemePreference } from '../services/theme';
 import './PageShell.css';
@@ -25,11 +26,19 @@ const THEME_OPTIONS: readonly { readonly value: ThemePreference; readonly label:
   { value: 'dark', label: 'Oscuro' },
 ];
 
+const DATA_SOURCE_LABEL: Record<DataSource, string> = {
+  local: 'Datos locales de demostración',
+  loading: 'Conectando con Supabase…',
+  remote: 'Supabase (PostgreSQL)',
+  error: 'Sin conexión con Supabase: datos locales',
+};
+
 const Settings: React.FC = () => {
   const headingRef = useFocusHeading();
   const mainRef = usePageEnter<HTMLElement>();
   const packages = usePackages();
   const [theme, setTheme] = useState<ThemePreference>(getStoredTheme);
+  const dataSource = useDataSource();
   const [feedback, setFeedback] = useState('');
 
   const handleExport = (): void => {
@@ -45,8 +54,14 @@ const Settings: React.FC = () => {
   };
 
   const handleReset = (): void => {
-    resetStore();
-    setFeedback('Turno restablecido al lote inicial de 8 paquetes.');
+    const remote = dataSource === 'remote';
+    void resetShift().then(() => {
+      setFeedback(
+        remote
+          ? 'Turno restablecido: historial y notas vaciados, paquetes recargados desde Supabase.'
+          : 'Turno restablecido al lote inicial de 8 paquetes.',
+      );
+    });
   };
 
   return (
@@ -94,7 +109,7 @@ const Settings: React.FC = () => {
               Datos del turno
             </h2>
             <p className="lt-muted lt-set-hint">
-              Descarga el manifiesto actual en JSON o restablece el lote inicial de demostración.
+              Descarga el manifiesto actual en JSON o reinicia el turno (vacía historial y notas).
             </p>
             <div className="lt-set-actions">
               <button type="button" className="lt-btn" onClick={handleExport}>
@@ -120,6 +135,8 @@ const Settings: React.FC = () => {
               <dd>LogiTrack Express</dd>
               <dt>Versión</dt>
               <dd>{packageInfo.version}</dd>
+              <dt>Datos</dt>
+              <dd role="status">{DATA_SOURCE_LABEL[dataSource]}</dd>
             </dl>
           </section>
         </main>
