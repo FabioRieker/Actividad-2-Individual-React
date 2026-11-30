@@ -10,6 +10,7 @@ Estado: **preparado** (no desplegado en Vercel ni en AWS real). La app es Ionic 
 | `aws-emulator` (emulador oficial de AWS, binario nativo)            | Emula S3, DynamoDB y STS en local, sin cuenta ni Docker                                                              | 9297 (HTTPS) |
 | `scripts/deploy-aws-emulator.sh`                                    | Crea el bucket `logitrack-web`, sube `dist/`, crea la tabla `packages` y la siembra desde `infra/seed/packages.json` | -            |
 | `vercel.json`                                                       | Salida `dist`, rewrite SPA, cabeceras y caché                                                                        | -            |
+| Supabase (PostgreSQL gestionado, `eu-west-3`)                       | Base de datos de los paquetes: la app lee la lista y guarda cada cambio de estado                                    | 443 (HTTPS)  |
 
 El emulador guarda todo en memoria: al pararlo se pierde el estado y hay que volver a ejecutar el script.
 
@@ -91,6 +92,22 @@ Limitaciones reales:
 - Releases (v1.0.628, puntuaciones de fidelidad): https://github.com/aws/aws-emulator/releases
 - Casos de fidelidad (`manifest.jsonl`, operaciones S3 y DynamoDB cubiertas): https://github.com/aws/aws-emulator-evaluation-suite
 
+## Base de datos (Supabase)
+
+Proyecto `logitrack-express` en Supabase (región `eu-west-3`, París). Esquema versionado en `supabase/migrations/` y datos iniciales en `supabase/seed.sql`.
+
+- Tabla `packages`: mismas columnas que `WarehousePackage` en snake_case, con `CHECK` para prioridad, estado, peso y formato `LTK-XXXX-ES`.
+- Tabla `package_activity`: historial de cambios de estado, rellenado por el trigger `packages_status_audit`.
+- Seguridad (RLS activado en ambas tablas): lectura pública; el rol anónimo solo tiene `UPDATE` sobre la columna `status`; `INSERT` y `DELETE` denegados. Comprobado con `curl` contra la API REST: cambiar `weight_kg` o borrar devuelve `42501 permission denied`; un estado inválido devuelve `23514` (CHECK). Los avisos de seguridad de Supabase (advisors) quedan a 0.
+
+En la app (`src/services/`):
+
+- `supabaseClient.ts` crea el cliente con `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`. Son valores públicos por diseño (van en el bundle); sin ellos la app usa los datos locales de demostración, que es lo que hacen los tests y el CI.
+- `packageRepository.ts` define el contrato `PackageRepository` y el adaptador de Supabase; valida cada fila en tiempo de ejecución antes de convertirla al modelo.
+- `packageStore.ts` aplica cada cambio de forma optimista y lo guarda en Supabase; si la escritura falla, revierte ese cambio. Ajustes muestra el origen de los datos.
+
+Variables: copiar `.env.example` a `.env.local` para `npm run dev`; en Docker se pasan como `build args` desde el entorno (`docker compose build`); en Vercel se definen como variables de entorno del proyecto (Production y Preview).
+
 ## Vercel
 
 `vercel.json`: framework `vite`, `installCommand` `npm ci`, `buildCommand` `npm run build`, `outputDirectory` `dist`, rewrite SPA a `/index.html`, caché inmutable en `/assets/*` y las cabeceras de seguridad. `.vercelignore` excluye del envío lo que no hace falta para compilar. El despliegue lo lanza el alumno; no se ha ejecutado.
@@ -114,7 +131,7 @@ curl -sI https://<url>/ruta/inexistente | head -n 1
 
 Cabeceras esperadas en `/`:
 
-- `content-security-policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`
+- `content-security-policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://wpkohgfswsvmnqdumggh.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`
 - `x-frame-options: DENY`
 - `x-content-type-options: nosniff`
 - `referrer-policy: strict-origin-when-cross-origin`
@@ -133,7 +150,7 @@ Definidas en `vercel.json` y `nginx/security-headers.conf` (mantener sincronizad
 
 - `script-src 'self'`: Vite emite `<script type="module" src="/assets/...">` externos, sin scripts inline.
 - `style-src 'self' 'unsafe-inline'`: Ionic (web components) y React aplican estilos en línea en ejecución; sin esto la UI se rompe.
-- `connect-src 'self'`, `img-src 'self' data:`, `font-src 'self' data:`, `object-src 'none'`, `frame-ancestors 'none'`.
+- `connect-src 'self' https://wpkohgfswsvmnqdumggh.supabase.co` (solo la API de Supabase del proyecto), `img-src 'self' data:`, `font-src 'self' data:`, `object-src 'none'`, `frame-ancestors 'none'`.
 - `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS.
 
 ## CI

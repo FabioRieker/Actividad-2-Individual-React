@@ -2,6 +2,11 @@ import { useSyncExternalStore } from 'react';
 
 import type { ActivityEntry, PackageStatus, WarehousePackage } from '../models/package.model';
 
+import type { PackageRepository } from './packageRepository';
+
+/** Origen de los datos que muestra la interfaz. */
+export type DataSource = 'local' | 'loading' | 'remote' | 'error';
+
 function createMock(): readonly WarehousePackage[] {
   const packages: readonly WarehousePackage[] = [
     {
@@ -87,6 +92,8 @@ function createMock(): readonly WarehousePackage[] {
 let state: readonly WarehousePackage[] = createMock();
 let history: readonly ActivityEntry[] = Object.freeze([]);
 let entrySeq = 0;
+let source: DataSource = 'local';
+let repository: PackageRepository | null = null;
 const listeners = new Set<() => void>();
 
 function notify(): void {
@@ -113,6 +120,42 @@ export function getActivitySnapshot(): readonly ActivityEntry[] {
   return history;
 }
 
+/** Origen actual de los datos (mock local, cargando, base de datos o error). */
+export function getDataSourceSnapshot(): DataSource {
+  return source;
+}
+
+/**
+ * Conecta el store a un repositorio persistente: carga los paquetes y, desde
+ * ese momento, cada cambio de estado se guarda también en la base de datos.
+ * Si la carga falla se conservan los datos locales y el origen pasa a 'error'.
+ */
+export async function connectRepository(repo: PackageRepository): Promise<void> {
+  source = 'loading';
+  notify();
+  try {
+    const remote = await repo.list();
+    state = Object.freeze([...remote]);
+    history = Object.freeze([]);
+    repository = repo;
+    source = 'remote';
+  } catch {
+    repository = null;
+    source = 'error';
+  }
+  notify();
+}
+
+/** Guarda el cambio en remoto; si falla, deshace el cambio optimista de esa entrada. */
+function persist(entry: ActivityEntry, status: PackageStatus, rollback: () => void): void {
+  if (!repository) return;
+  repository.setStatus(entry.packageId, status).catch(() => {
+    rollback();
+    source = 'error';
+    notify();
+  });
+}
+
 /**
  * Cambia el estado de un paquete sin mutar y lo registra en el historial.
  * Un id inexistente o un estado idéntico al actual no hacen nada.
@@ -134,6 +177,10 @@ export function updateStatus(id: string, newStatus: PackageStatus): void {
   setStatus(id, newStatus);
   history = Object.freeze([...history, entry]);
   notify();
+  persist(entry, newStatus, () => {
+    setStatus(id, entry.from);
+    history = Object.freeze(history.filter((h) => h.id !== entry.id));
+  });
 }
 
 /** Revierte el último cambio registrado y lo retira del historial. Devuelve la entrada revertida. */
@@ -145,6 +192,10 @@ export function undoLast(): ActivityEntry | undefined {
   setStatus(last.packageId, last.from);
   history = Object.freeze(history.slice(0, -1));
   notify();
+  persist(last, last.from, () => {
+    setStatus(last.packageId, last.to);
+    history = Object.freeze([...history, last]);
+  });
   return last;
 }
 
@@ -153,6 +204,8 @@ export function resetStore(): void {
   state = createMock();
   history = Object.freeze([]);
   entrySeq = 0;
+  source = 'local';
+  repository = null;
   notify();
 }
 
@@ -164,4 +217,9 @@ export function usePackages(): readonly WarehousePackage[] {
 /** Hook de lectura reactiva del historial de cambios. */
 export function useActivity(): readonly ActivityEntry[] {
   return useSyncExternalStore(subscribe, getActivitySnapshot);
+}
+
+/** Hook de lectura reactiva del origen de los datos. */
+export function useDataSource(): DataSource {
+  return useSyncExternalStore(subscribe, getDataSourceSnapshot);
 }
