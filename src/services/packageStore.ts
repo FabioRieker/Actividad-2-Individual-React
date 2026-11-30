@@ -10,7 +10,7 @@ import type {
 
 import { buildHubs } from './hubs';
 import type { HubDef } from './hubs';
-import type { PackageRepository } from './packageRepository';
+import type { ActivityRecord, PackageRepository } from './packageRepository';
 
 /**
  * Origen de los datos que muestra la interfaz. La app no lleva datos propios:
@@ -28,11 +28,9 @@ const EMPTY_HUBS: readonly HubDef[] = Object.freeze([]);
 let state: readonly WarehousePackage[] = EMPTY_PACKAGES;
 let hubs: readonly HubDef[] = EMPTY_HUBS;
 let history: readonly ActivityEntry[] = Object.freeze([]);
-/** Notas de inspección: viven solo en memoria durante el turno (no se guardan en Supabase). */
+/** Notas de inspección, de la más reciente a la más antigua (tabla `package_notes`). */
 let notes: readonly PackageNote[] = Object.freeze([]);
-let entrySeq = 0;
 let pkgSeq = 0;
-let noteSeq = 0;
 let source: DataSource = 'none';
 let repository: PackageRepository | null = null;
 const listeners = new Set<() => void>();
@@ -88,19 +86,39 @@ export function getDataSourceSnapshot(): DataSource {
   return source;
 }
 
+/** Completa los registros del historial con el código del paquete; descarta los de paquetes ausentes. */
+function toHistory(
+  records: readonly ActivityRecord[],
+  packages: readonly WarehousePackage[],
+): readonly ActivityEntry[] {
+  const codes = new Map(packages.map((p) => [p.id, p.trackingCode]));
+  return Object.freeze(
+    records.flatMap((r) => {
+      const trackingCode = codes.get(r.packageId);
+      return trackingCode ? [Object.freeze({ ...r, trackingCode })] : [];
+    }),
+  );
+}
+
 /**
- * Conecta el store a un repositorio persistente: carga los paquetes y, desde
- * ese momento, cada cambio de estado, alta o desvío se guarda también en la base de datos.
+ * Conecta el store a un repositorio persistente: carga paquetes, hubs, historial y notas y,
+ * desde ese momento, cada cambio de estado, alta, desvío o nota se guarda en la base de datos.
  * Si la carga falla, la lista queda como estaba (vacía al arrancar) y el origen pasa a 'error'.
  */
 export async function connectRepository(repo: PackageRepository): Promise<void> {
   source = 'loading';
   notify();
   try {
-    const [remote, hubRecords] = await Promise.all([repo.list(), repo.listHubs()]);
+    const [remote, hubRecords, activity, savedNotes] = await Promise.all([
+      repo.list(),
+      repo.listHubs(),
+      repo.listActivity(),
+      repo.listNotes(),
+    ]);
     state = Object.freeze([...remote]);
     hubs = buildHubs(hubRecords);
-    history = Object.freeze([]);
+    history = toHistory(activity, remote);
+    notes = Object.freeze([...savedNotes]);
     pkgSeq = highestTrackingSeq(remote);
     repository = repo;
     source = 'remote';
@@ -133,9 +151,8 @@ export function updateStatus(id: string, newStatus: PackageStatus): void {
   if (!current || current.status === newStatus) {
     return;
   }
-  entrySeq += 1;
   const entry: ActivityEntry = Object.freeze({
-    id: `act-${entrySeq}`,
+    id: crypto.randomUUID(),
     packageId: current.id,
     trackingCode: current.trackingCode,
     from: current.status,
@@ -146,7 +163,7 @@ export function updateStatus(id: string, newStatus: PackageStatus): void {
   history = Object.freeze([...history, entry]);
   notify();
   persist(
-    (repo) => repo.setStatus(id, newStatus),
+    (repo) => repo.recordStatusChange(entry),
     () => {
       setStatus(id, entry.from);
       history = Object.freeze(history.filter((h) => h.id !== entry.id));
@@ -194,21 +211,26 @@ export function reroutePackage(id: string, destinationHub: string): void {
   );
 }
 
-/** Añade una nota de inspección con marca temporal (solo en memoria del turno). */
+/** Añade una nota de inspección con marca temporal y la guarda en la base de datos. */
 export function addNote(packageId: string, text: string): void {
-  const clean = text.trim();
+  const clean = text.trim().slice(0, 500);
   if (!clean || !state.some((p) => p.id === packageId)) {
     return;
   }
-  noteSeq += 1;
   const note: PackageNote = Object.freeze({
-    id: `note-${noteSeq}`,
+    id: crypto.randomUUID(),
     packageId,
     text: clean,
     at: new Date(),
   });
   notes = Object.freeze([note, ...notes]);
   notify();
+  persist(
+    (repo) => repo.addNote(note),
+    () => {
+      notes = Object.freeze(notes.filter((n) => n.id !== note.id));
+    },
+  );
 }
 
 /** Revierte el último cambio registrado y lo retira del historial. Devuelve la entrada revertida. */
@@ -221,7 +243,7 @@ export function undoLast(): ActivityEntry | undefined {
   history = Object.freeze(history.slice(0, -1));
   notify();
   persist(
-    (repo) => repo.setStatus(last.packageId, last.from),
+    (repo) => repo.undoStatusChange(last.id),
     () => {
       setStatus(last.packageId, last.to);
       history = Object.freeze([...history, last]);
@@ -231,17 +253,15 @@ export function undoLast(): ActivityEntry | undefined {
 }
 
 /**
- * Reinicia el turno: vacía historial y notas y vuelve a cargar los paquetes tal como
- * están guardados en la base de datos. Sin base de datos la lista queda vacía.
+ * Recarga el turno desde la base de datos (paquetes, historial y notas guardados).
+ * Sin base de datos vacía todo.
  */
 export async function resetShift(): Promise<void> {
-  history = Object.freeze([]);
-  notes = Object.freeze([]);
-  entrySeq = 0;
-  noteSeq = 0;
   const repo = repository;
   if (!repo) {
     state = EMPTY_PACKAGES;
+    history = Object.freeze([]);
+    notes = Object.freeze([]);
     pkgSeq = 0;
     notify();
     return;
@@ -256,9 +276,7 @@ export function resetStore(): void {
   hubs = EMPTY_HUBS;
   history = Object.freeze([]);
   notes = Object.freeze([]);
-  entrySeq = 0;
   pkgSeq = 0;
-  noteSeq = 0;
   source = 'none';
   repository = null;
   notify();

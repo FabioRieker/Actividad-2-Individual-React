@@ -58,8 +58,8 @@ const Settings: React.FC = () => {
     void resetShift().then(() => {
       setFeedback(
         remote
-          ? 'Turno restablecido: historial y notas vaciados, paquetes recargados desde Supabase.'
-          : 'Turno restablecido: historial y notas vaciados.',
+          ? 'Turno recargado desde Supabase: paquetes, historial y notas guardados.'
+          : 'Turno restablecido: no hay base de datos configurada.',
       );
     });
   };
@@ -109,7 +109,7 @@ const Settings: React.FC = () => {
               Datos del turno
             </h2>
             <p className="lt-muted lt-set-hint">
-              Descarga el manifiesto actual en JSON o reinicia el turno (vacía historial y notas).
+              Descarga el manifiesto actual en JSON o vuelve a cargar el turno desde la base de datos.
             </p>
             <div className="lt-set-actions">
               <button type="button" className="lt-btn" onClick={handleExport}>
