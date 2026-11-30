@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Despliega dist/ y los datos de ejemplo en el emulador local de AWS.
+# Despliega dist/ en un bucket S3 del emulador local de AWS.
 # Requisitos: emulador en marcha (aws-emulator), AWS CLI v2, curl y dist/ construido.
+# Los datos de la aplicación viven exclusivamente en Supabase (sin semillas mockup).
 # Idempotente: se puede ejecutar varias veces seguidas.
 set -euo pipefail
 
@@ -8,9 +9,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PORT="${EMULATOR_PORT:-9297}"
 EMU_DIR="${EMULATOR_DIR:-$HOME/.aws/emulator/$PORT}"
 BUCKET="${BUCKET:-logitrack-web}"
-TABLE="packages" # debe coincidir con la clave raíz de infra/seed/packages.json
 DIST_DIR="${DIST_DIR:-$ROOT/dist}"
-SEED_FILE="${SEED_FILE:-$ROOT/infra/seed/packages.json}"
 ENDPOINT="https://127.0.0.1:$PORT"
 
 log() { printf '==> %s\n' "$*"; }
@@ -19,7 +18,6 @@ die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 command -v aws >/dev/null || die "AWS CLI v2 no encontrado en el PATH"
 command -v curl >/dev/null || die "curl no encontrado en el PATH"
 [ -d "$DIST_DIR" ] || die "no existe $DIST_DIR; ejecuta 'npm run build' antes"
-[ -f "$SEED_FILE" ] || die "no existe $SEED_FILE"
 
 # 1. Emulador vivo (el emulador crea las credenciales y la CA al arrancar).
 [ -f "$EMU_DIR/ca.pem" ] || die "falta $EMU_DIR/ca.pem; arranca el emulador: aws-emulator -t off"
@@ -42,7 +40,7 @@ export AWS_PAGER=""
 log "Identidad"
 aws sts get-caller-identity
 
-# 3. Bucket S3 y contenido.
+# 3. Bucket S3 y contenido de dist/.
 if aws s3api head-bucket --bucket "$BUCKET" >/dev/null 2>&1; then
   log "Bucket $BUCKET ya existe"
 else
@@ -60,27 +58,11 @@ else
   log "AVISO: el emulador no soporta website hosting; se omite (la app se sirve con nginx en :8080)"
 fi
 
-# 5. Tabla DynamoDB y semilla.
-if aws dynamodb describe-table --table-name "$TABLE" >/dev/null 2>&1; then
-  log "Tabla $TABLE ya existe"
-else
-  log "Creando tabla $TABLE"
-  aws dynamodb create-table --table-name "$TABLE" \
-    --attribute-definitions AttributeName=id,AttributeType=S \
-    --key-schema AttributeName=id,KeyType=HASH \
-    --billing-mode PAY_PER_REQUEST >/dev/null
-  aws dynamodb wait table-exists --table-name "$TABLE"
-fi
-
-# PutRequest sobre la clave primaria: reejecutar sobrescribe, no duplica.
-log "Sembrando $TABLE desde ${SEED_FILE#"$ROOT"/}"
-aws dynamodb batch-write-item --request-items "file://$SEED_FILE" >/dev/null
-
-# 6. Verificación.
+# 5. Verificación.
 log "Buckets"
 aws s3 ls
+log "Cabecera de s3://$BUCKET/index.html"
+aws s3api head-object --bucket "$BUCKET" --key index.html --query '{ContentLength: ContentLength, ContentType: ContentType}'
 log "Contenido de s3://$BUCKET"
 aws s3 ls "s3://$BUCKET" --recursive --summarize | tail -n 5
-log "Elementos en $TABLE"
-aws dynamodb scan --table-name "$TABLE" --select COUNT --query Count --output text
-log "Despliegue en el emulador completado"
+log "Despliegue S3 en el emulador completado"

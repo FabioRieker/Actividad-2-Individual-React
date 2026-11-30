@@ -141,7 +141,6 @@ flowchart LR
 │   └── seed.sql         # Semilla inicial de centros y paquetes
 ├── nginx/               # Configuración SPA + cabeceras de seguridad (CSP, HSTS, X-Frame-Options)
 ├── scripts/             # deploy-aws-emulator.sh, a11y-probe.mjs, capture.mjs
-├── infra/seed/          # Semilla JSON de 8 paquetes para DynamoDB en AWS Emulator
 ├── evidence/            # Evidencias verificables de las tareas 1–5 y fase de despliegue
 ├── Dockerfile           # Build multietapa (node:24.21.0-alpine → nginx:alpine) + HEALTHCHECK
 ├── docker-compose.yml   # Arranque local en http://localhost:8080
@@ -211,17 +210,17 @@ Para pararlo: `docker compose down`.
 
 ### 3. Emulador local de AWS (`aws-emulator`)
 
-Permite probar un despliegue real de **S3** y **DynamoDB** con comandos de AWS CLI v2 sin crear cuenta ni usar credenciales reales:
+Permite probar un despliegue real del frontend estático en **Amazon S3** con comandos de AWS CLI v2 sin crear cuenta ni usar credenciales reales (los datos viven exclusivamente en Supabase, sin semillas mockup):
 
 ```bash
 # Terminal 1: arrancar el emulador local en https://127.0.0.1:9297
 aws-emulator -t off
 
-# Terminal 2: compilar dist/, crear bucket logitrack-web, subir archivos y sembrar DynamoDB
+# Terminal 2: compilar dist/, crear bucket logitrack-web y sincronizar los archivos en S3
 npm run deploy:aws-emulator
 ```
 
-El script [`scripts/deploy-aws-emulator.sh`](scripts/deploy-aws-emulator.sh) es idempotente: puede ejecutarse varias veces seguidas sin duplicar los 8 registros de `packages`. Toda la guía detallada está en [`docs/despliegue.md`](docs/despliegue.md).
+El script [`scripts/deploy-aws-emulator.sh`](scripts/deploy-aws-emulator.sh) es idempotente: sincroniza `dist/` con `aws s3 sync --delete`, configura _website hosting_ y verifica `index.html` y el recuento de objetos. Toda la guía detallada está en [`docs/despliegue.md`](docs/despliegue.md).
 
 ---
 
@@ -245,7 +244,7 @@ El script [`scripts/deploy-aws-emulator.sh`](scripts/deploy-aws-emulator.sh) es 
 | `test`                | `vitest run`                                           | Ejecuta la suite de pruebas unitarias e integración |
 | `test:e2e`            | `playwright test`                                      | Pruebas de extremo a extremo en navegador           |
 | `deploy:local`        | `npm run build && docker compose up -d --build`        | Compila y levanta el contenedor nginx en `:8080`    |
-| `deploy:aws-emulator` | `npm run build && bash scripts/deploy-aws-emulator.sh` | Despliega `dist/` en S3 y siembra DynamoDB local    |
+| `deploy:aws-emulator` | `npm run build && bash scripts/deploy-aws-emulator.sh` | Despliega `dist/` en S3 del emulador local de AWS   |
 | `capture`             | `node scripts/capture.mjs`                             | Regenera capturas automatizadas con Playwright      |
 
 </details>
