@@ -3,13 +3,18 @@ import { describe, expect, test } from 'vitest';
 import type { WarehousePackage } from '../models/package.model';
 
 import {
+  BALEARES_OUTLINES,
+  CANARIAS_OUTLINES,
   CENTER_HUB,
   HUBS,
+  PORTUGAL_OUTLINE,
   SPAIN_OUTLINE,
+  VIEWBOX,
   cycleDuration,
   ease,
   hubByName,
   pointAlong,
+  projectGeo,
   routeBetween,
   routeForHub,
   simulate,
@@ -31,39 +36,52 @@ function pkg(id: string, hub: string, status: WarehousePackage['status']): Wareh
 
 const BARCELONA = 'Barcelona - El Prat';
 
-describe('geometria', () => {
-  test('el contorno solo usa segmentos a 0, 45 y 90 grados', () => {
-    SPAIN_OUTLINE.forEach((a, i) => {
-      const b = SPAIN_OUTLINE[(i + 1) % SPAIN_OUTLINE.length];
-      if (!b) throw new Error('contorno vacío');
-      const dx = Math.abs(b.x - a.x);
-      const dy = Math.abs(b.y - a.y);
-      expect(dx === 0 || dy === 0 || dx === dy).toBe(true);
-    });
+describe('geometria cartografica', () => {
+  test('el contorno de Espana y archipielagos tiene detalle geografico dentro del viewBox', () => {
+    expect(SPAIN_OUTLINE.length).toBeGreaterThanOrEqual(70);
+    expect(PORTUGAL_OUTLINE.length).toBeGreaterThanOrEqual(25);
+    expect(BALEARES_OUTLINES).toHaveLength(4);
+    expect(CANARIAS_OUTLINES).toHaveLength(7);
+    for (const p of SPAIN_OUTLINE) {
+      expect(p.x).toBeGreaterThanOrEqual(VIEWBOX.x);
+      expect(p.x).toBeLessThanOrEqual(VIEWBOX.width);
+      expect(p.y).toBeGreaterThanOrEqual(VIEWBOX.y);
+      expect(p.y).toBeLessThanOrEqual(VIEWBOX.height);
+    }
   });
 
-  test('las rutas van del centro al hub con tramos a 0, 45 y 90 grados', () => {
+  test('la proyeccion geografica situa correctamente los puntos cardinales de los hubs', () => {
+    const coruna = hubByName('A Coruña - Sabón');
+    const barcelona = hubByName(BARCELONA);
+    const malaga = hubByName('Málaga - Guadalhorce');
+    expect(coruna && barcelona && malaga).toBeTruthy();
+    if (!coruna || !barcelona || !malaga) return;
+    expect(coruna.point.x).toBeLessThan(CENTER_HUB.point.x);
+    expect(barcelona.point.x).toBeGreaterThan(CENTER_HUB.point.x);
+    expect(malaga.point.y).toBeGreaterThan(CENTER_HUB.point.y);
+    expect(barcelona.distanceKm).toBeGreaterThan(450);
+    expect(barcelona.distanceKm).toBeLessThan(560);
+    expect(projectGeo(CENTER_HUB.geo)).toEqual(CENTER_HUB.point);
+  });
+
+  test('las rutas conectan el centro con cada hub con trazado continuo', () => {
     for (const hub of HUBS) {
       const route = routeForHub(hub);
       expect(route[0]).toEqual(CENTER_HUB.point);
       expect(route[route.length - 1]).toEqual(hub.point);
-      route.forEach((a, i) => {
-        const b = route[i + 1];
-        if (!b) return;
-        const dx = Math.abs(b.x - a.x);
-        const dy = Math.abs(b.y - a.y);
-        expect(dx === 0 || dy === 0 || dx === dy).toBe(true);
-      });
+      if (!hub.isCenter) {
+        expect(route.length).toBeGreaterThan(10);
+      }
     }
   });
 
   test('pointAlong recorre la ruta de extremo a extremo', () => {
-    const route = routeBetween({ x: 0, y: 0 }, { x: 100, y: 40 });
+    const route = routeBetween({ x: 0, y: 0 }, { x: 100, y: 40 }, -15);
     expect(pointAlong(route, 0)).toEqual({ x: 0, y: 0 });
     expect(pointAlong(route, 1)).toEqual({ x: 100, y: 40 });
     const half = pointAlong(route, 0.5);
-    expect(half.y).toBeGreaterThan(0);
     expect(half.x).toBeGreaterThan(0);
+    expect(half.x).toBeLessThan(100);
     expect(pointAlong([], 0.5)).toEqual({ x: 0, y: 0 });
   });
 
