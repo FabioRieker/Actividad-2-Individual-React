@@ -5,6 +5,11 @@ COPY package.json package-lock.json ./
 # --ignore-scripts: evita husky (prepare) dentro de la imagen
 RUN npm ci --ignore-scripts
 COPY . .
+# Variables públicas de Supabase (se incrustan en el bundle; la seguridad la da RLS)
+ARG VITE_SUPABASE_URL=""
+ARG VITE_SUPABASE_PUBLISHABLE_KEY=""
+ENV VITE_SUPABASE_URL=$VITE_SUPABASE_URL \
+    VITE_SUPABASE_PUBLISHABLE_KEY=$VITE_SUPABASE_PUBLISHABLE_KEY
 RUN npm run build
 
 FROM nginx:alpine AS serve
