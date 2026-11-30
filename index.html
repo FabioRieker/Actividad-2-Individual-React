@@ -20,9 +20,61 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="LogiTrack Express" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+
+    <!-- Esqueleto inicial: se pinta antes de que cargue el JS y React lo sustituye al montar -->
+    <style>
+      html {
+        background: light-dark(#f4f3ee, #0d0d0c);
+        color-scheme: light dark;
+      }
+      .lt-shell {
+        min-height: 100vh;
+        font-family:
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          Arial,
+          sans-serif;
+        color: light-dark(#141413, #f2f0ea);
+      }
+      .lt-shell__bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 3.5rem;
+        padding: 0 16px;
+        background: light-dark(#faf9f6, #111110);
+        border-bottom: 1px solid light-dark(#d9d6cc, #2a2926);
+      }
+      .lt-shell__mark {
+        width: 8px;
+        height: 8px;
+        border-radius: 1px;
+        background: light-dark(#c53d0e, #e8551c);
+      }
+      .lt-shell__name {
+        font-size: 1.0625rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      .lt-shell__msg {
+        margin: 0;
+        padding: 24px 16px;
+        font-size: 0.9375rem;
+        color: light-dark(#525049, #aba79d);
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="lt-shell">
+        <div class="lt-shell__bar">
+          <span class="lt-shell__mark"></span><span class="lt-shell__name">LogiTrack Express</span>
+        </div>
+        <p class="lt-shell__msg">Cargando paquetes del turno…</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
