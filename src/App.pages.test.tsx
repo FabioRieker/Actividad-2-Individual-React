@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, describe, expect, test } from 'vitest';
 
 import App from './App';
-import { getSnapshot, resetStore, updateStatus } from './services/packageStore';
+import { getSnapshot, updateStatus } from './services/packageStore';
+import { loadTestData } from './test/fixtures';
 
 function go(path: string): void {
   window.history.pushState({}, '', path);
@@ -14,12 +15,12 @@ function visibleHeading(name: string): HTMLElement {
 
 function firstPackage(): { id: string; trackingCode: string } {
   const pkg = getSnapshot()[0];
-  if (!pkg) throw new Error('mock vacío');
+  if (!pkg) throw new Error('store vacío');
   return pkg;
 }
 
-beforeEach(() => {
-  resetStore();
+beforeEach(async () => {
+  await loadTestData();
   window.localStorage.clear();
   document.documentElement.removeAttribute('data-theme');
 });

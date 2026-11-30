@@ -14,8 +14,15 @@ import { useParams } from 'react-router-dom';
 import { useFocusHeading } from '../hooks/useFocusHeading';
 import { usePageEnter } from '../hooks/usePageEnter';
 import type { PackageStatus } from '../models/package.model';
-import { HUBS } from '../services/hubs';
-import { addNote, reroutePackage, updateStatus, useActivity, useNotes, usePackages } from '../services/packageStore';
+import {
+  addNote,
+  reroutePackage,
+  updateStatus,
+  useActivity,
+  useHubs,
+  useNotes,
+  usePackages,
+} from '../services/packageStore';
 import { formatDateTime, PRIORITY_LABEL, STATUS_LABEL } from '../utils/labels';
 import './PageShell.css';
 import './PackageDetail.css';
@@ -33,6 +40,7 @@ const PackageDetail: React.FC = () => {
   const mainRef = usePageEnter<HTMLElement>();
   const { id } = useParams<{ id: string }>();
   const packages = usePackages();
+  const hubs = useHubs();
   const activity = useActivity();
   const allNotes = useNotes();
   const [announcement, setAnnouncement] = useState('');
@@ -164,7 +172,7 @@ const PackageDetail: React.FC = () => {
                     value={pkg.destinationHub}
                     onChange={(e) => handleReroute(e.target.value)}
                   >
-                    {HUBS.map((hub) => (
+                    {hubs.map((hub) => (
                       <option key={hub.id} value={hub.name}>
                         {hub.short} · {hub.name}
                       </option>

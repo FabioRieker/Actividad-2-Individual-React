@@ -2,6 +2,7 @@
 // en tema claro y oscuro: anchura de controles, contraste del placeholder, nombre accesible
 // del campo de búsqueda, estructura de lista y foco/anuncio tras activar un botón por teclado.
 // Uso: node scripts/a11y-probe.mjs   (sale con código 1 si alguna comprobación falla)
+// Necesita un build con las variables de Supabase: lee datos reales y bloquea las escrituras.
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
@@ -99,8 +100,13 @@ try {
     console.log(`\n== Tema ${scheme} a ${VIEWPORT.width} px ==`);
     const context = await browser.newContext({ viewport: VIEWPORT, colorScheme: scheme, locale: 'es-ES' });
     const page = await context.newPage();
+    // Lee los datos reales de Supabase pero nunca escribe: las escrituras se responden aquí
+    await page.route('**/rest/v1/**', (route) =>
+      route.request().method() === 'GET' ? route.continue() : route.fulfill({ status: 204, body: '' }),
+    );
     await page.goto(APP_URL);
     await page.getByRole('searchbox', { name: 'Buscar código o destino' }).waitFor();
+    await page.locator('article').first().waitFor({ timeout: 15_000 });
     await page.waitForTimeout(600);
     const m = await page.evaluate(measure);
     console.log(`  datos: ${JSON.stringify(m)}`);
