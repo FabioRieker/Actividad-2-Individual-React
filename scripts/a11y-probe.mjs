@@ -58,7 +58,8 @@ function measure() {
   const bar = document.querySelector('ion-searchbar');
   const input = bar.querySelector('input');
   const ph = getComputedStyle(input, '::placeholder');
-  const bgCss = getComputedStyle(document.documentElement).getPropertyValue('--lt-surface-3').trim();
+  const inputBg = getComputedStyle(input).backgroundColor;
+  const bgCss = inputBg && inputBg !== 'rgba(0, 0, 0, 0)' ? inputBg : getComputedStyle(document.body).backgroundColor;
   const bg = rgba(bgCss);
   const fg = rgba(ph.color);
   const alpha = fg.a * Number(ph.opacity || 1);

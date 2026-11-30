@@ -1,10 +1,19 @@
 .lt-pkg-link {
   display: inline-flex;
   align-items: center;
-  min-height: 32px;
+  min-height: 28px;
   color: inherit;
   text-decoration: underline;
-  text-decoration-thickness: 3px;
-  text-decoration-color: var(--lt-signal);
-  text-underline-offset: 6px;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: var(--lt-border-strong);
+  text-underline-offset: 4px;
+  transition:
+    color var(--lt-dur-1) var(--lt-ease-out),
+    text-decoration-color var(--lt-dur-1) var(--lt-ease-out);
+}
+@media (hover: hover) {
+  .lt-pkg-link:hover {
+    color: var(--lt-accent-text);
+    text-decoration-color: var(--lt-accent-fill);
+  }
 }

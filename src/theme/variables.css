@@ -1,70 +1,126 @@
 /* ==========================================================================
    LogiTrack Express - variables.css
-   Senaletica industrial de almacen: naranja seguridad, negro carbon, hormigon y blanco hueso.
-   Cada token se define UNA vez con light-dark(claro, oscuro). La rama la decide color-scheme:
-   el sistema (prefers-color-scheme) o el selector manual html[data-theme].
-   Regla de oro: el naranja (relleno) siempre lleva texto negro encima.
+   Estetica editorial / instrumento industrial (Polestar · Braun · SBB).
+   Monocromo calido de alto contraste + bermellon puntual (<= 5%).
+   Tokens base por tema con fallback prefers-color-scheme y mejora light-dark().
    ========================================================================== */
 
 :root {
   color-scheme: light dark;
 
-  /* ---- Paleta de senalizacion (constante en ambos temas) ---- */
-  --lt-ink: #0e0e0e; /* negro carbon */
-  --lt-bone: #f2efe6; /* blanco hueso */
-  --lt-signal: #ff5f15; /* naranja seguridad (RAL 2004 aprox.) */
-  --lt-go: #1e9e4a; /* verde senal */
-  --lt-stop: #d62718; /* rojo peligro */
+  /* ---- Modo claro: papel galeria limpio ---- */
+  --lt-bg-light: #f4f3ee;
+  --lt-surface-1-light: #faf9f6;
+  --lt-surface-2-light: #ffffff;
+  --lt-surface-3-light: #eae8e1;
+  --lt-border-light: #dedbd2;
+  --lt-border-strong-light: #b9b5a9;
+  --lt-border-control-light: #6d6a62;
+  --lt-text-light: #141413;
+  --lt-text-muted-light: #525049;
 
-  /* ---- Superficies: hormigon claro / nave de noche ---- */
-  --lt-bg: light-dark(oklch(0.89 0.008 95), oklch(0.17 0.003 95));
-  --lt-surface-1: light-dark(oklch(0.96 0.006 95), oklch(0.12 0.002 95));
-  --lt-surface-2: light-dark(oklch(0.96 0.006 95), oklch(0.22 0.004 95)); /* placas */
-  --lt-surface-3: light-dark(oklch(0.84 0.01 95), oklch(0.29 0.005 95)); /* pistas, campos */
-  --lt-border: light-dark(oklch(0.14 0 0), oklch(0.52 0.005 95)); /* regla gruesa */
-  --lt-border-soft: light-dark(oklch(0.7 0.008 95), oklch(0.34 0.004 95)); /* regla fina */
-  --lt-border-control: light-dark(oklch(0.14 0 0), oklch(0.72 0.005 95)); /* contorno de controles (>= 3:1) */
-  --lt-text: light-dark(oklch(0.14 0 0), oklch(0.96 0.01 95));
-  --lt-text-muted: light-dark(oklch(0.38 0.01 95), oklch(0.78 0.01 95));
+  --lt-accent-fill-light: #c53d0e;
+  --lt-on-accent-light: #ffffff;
+  --lt-accent-text-light: #b0350b;
+  --lt-accent-soft-light: #f6e7e1;
 
-  /* ---- Barra superior e inferior: siempre negras ---- */
-  --lt-bar-bg: var(--lt-ink);
-  --lt-bar-text: var(--lt-bone);
-  --lt-bar-muted: oklch(0.78 0.01 95);
+  /* Boton primario en tinta monocroma (evita saturacion de naranja por toda la pantalla) */
+  --lt-cta-bg-light: #181816;
+  --lt-cta-hover-light: #2d2c28;
+  --lt-cta-fg-light: #faf9f6;
 
-  /* ---- Acento ---- */
-  --lt-accent-fill: var(--lt-signal);
-  --lt-on-accent: var(--lt-ink);
-  --lt-accent-text: light-dark(oklch(0.46 0.16 45), var(--lt-signal)); /* texto sobre placa */
-  --lt-focus: light-dark(var(--lt-ink), var(--lt-signal));
+  --lt-status-transit-light: #3d4550;
+  --lt-status-inspected-light: #14633a;
+  --lt-status-rejected-light: #a8271c;
+  --lt-fill-transit-light: #5c6673;
+  --lt-fill-inspected-light: #1e7f4c;
+  --lt-fill-rejected-light: #c43326;
 
-  /* ---- Estado del paquete: texto sobre placa y relleno de marca ---- */
-  --lt-status-transit: light-dark(oklch(0.35 0.01 95), oklch(0.9 0.005 95));
-  --lt-status-inspected: light-dark(oklch(0.45 0.12 150), oklch(0.78 0.17 150));
-  --lt-status-rejected: light-dark(oklch(0.5 0.2 27), oklch(0.72 0.18 27));
-  --lt-fill-transit: light-dark(oklch(0.72 0.008 95), oklch(0.5 0.005 95));
-  --lt-fill-inspected: var(--lt-go); /* con texto negro */
-  --lt-fill-rejected: var(--lt-stop); /* con texto blanco */
+  --lt-bar-bg-light: #faf9f6;
+  --lt-bar-text-light: #141413;
+  --lt-bar-muted-light: #525049;
+
+  /* ---- Modo oscuro: obsidiana calida mate ---- */
+  --lt-bg-dark: #0d0d0c;
+  --lt-surface-1-dark: #141412;
+  --lt-surface-2-dark: #1a1a18;
+  --lt-surface-3-dark: #232320;
+  --lt-border-dark: #282824;
+  --lt-border-strong-dark: #3d3c36;
+  --lt-border-control-dark: #7d7b73;
+  --lt-text-dark: #f2f0ea;
+  --lt-text-muted-dark: #aba79d;
+
+  --lt-accent-fill-dark: #e8551c;
+  --lt-on-accent-dark: #111110;
+  --lt-accent-text-dark: #f4814e;
+  --lt-accent-soft-dark: #291c16;
+
+  --lt-cta-bg-dark: #f2f0ea;
+  --lt-cta-hover-dark: #dcd9d0;
+  --lt-cta-fg-dark: #111110;
+
+  --lt-status-transit-dark: #c8d0da;
+  --lt-status-inspected-dark: #6ad399;
+  --lt-status-rejected-dark: #f58a80;
+  --lt-fill-transit-dark: #8c97a6;
+  --lt-fill-inspected-dark: #2ea867;
+  --lt-fill-rejected-dark: #df4c3f;
+
+  --lt-bar-bg-dark: #111110;
+  --lt-bar-text-dark: #f2f0ea;
+  --lt-bar-muted-dark: #a6a298;
+
+  /* ---- Constantes ---- */
+  --lt-ink: #141413;
+  --lt-bone: #f2f0ea;
+  --lt-signal: #e8551c;
+
+  /* ---- Fallback sin light-dark() ---- */
+  --lt-bg: var(--lt-bg-light);
+  --lt-surface-1: var(--lt-surface-1-light);
+  --lt-surface-2: var(--lt-surface-2-light);
+  --lt-surface-3: var(--lt-surface-3-light);
+  --lt-border: var(--lt-border-light);
+  --lt-border-soft: var(--lt-border-light);
+  --lt-border-strong: var(--lt-border-strong-light);
+  --lt-border-control: var(--lt-border-control-light);
+  --lt-bar-border: var(--lt-border);
+  --lt-text: var(--lt-text-light);
+  --lt-text-muted: var(--lt-text-muted-light);
+  --lt-bar-bg: var(--lt-bar-bg-light);
+  --lt-bar-text: var(--lt-bar-text-light);
+  --lt-bar-muted: var(--lt-bar-muted-light);
+  --lt-accent-fill: var(--lt-accent-fill-light);
+  --lt-on-accent: var(--lt-on-accent-light);
+  --lt-accent-text: var(--lt-accent-text-light);
+  --lt-accent-soft: var(--lt-accent-soft-light);
+  --lt-cta-bg: var(--lt-cta-bg-light);
+  --lt-cta-hover: var(--lt-cta-hover-light);
+  --lt-cta-fg: var(--lt-cta-fg-light);
+  --lt-focus: var(--lt-accent-fill);
+
+  --lt-status-transit: var(--lt-status-transit-light);
+  --lt-status-inspected: var(--lt-status-inspected-light);
+  --lt-status-rejected: var(--lt-status-rejected-light);
+  --lt-fill-transit: var(--lt-fill-transit-light);
+  --lt-fill-inspected: var(--lt-fill-inspected-light);
+  --lt-fill-rejected: var(--lt-fill-rejected-light);
+  --lt-status-rejected-bg: color-mix(in oklab, var(--lt-fill-rejected) 12%, transparent);
 
   /* ---- Prioridad ---- */
   --lt-priority-high: var(--lt-accent-text);
   --lt-priority-medium: var(--lt-text);
   --lt-priority-low: var(--lt-text-muted);
 
-  /* ---- Acciones ---- */
-  --lt-action-ok-bg: var(--lt-accent-fill);
-  --lt-action-ok-fg: var(--lt-on-accent);
-  --lt-action-ko-fg: var(--lt-text);
-
-  /* ---- Formas: esquinas rectas y reglas gruesas ---- */
-  --lt-radius-sm: 0;
+  /* ---- Geometria editorial ---- */
+  --lt-radius-xs: 2px;
+  --lt-radius-sm: 2px;
   --lt-radius-md: 2px;
-  --lt-radius-lg: 2px;
-  --lt-radius-pill: 0;
-  --lt-rule: 3px;
-  --lt-rule-thin: 2px;
+  --lt-rule: 1px;
+  --lt-rule-thin: 1px;
 
-  /* ---- Espaciado (escala 4 px) ---- */
+  /* ---- Espaciado ---- */
   --lt-space-1: 4px;
   --lt-space-2: 8px;
   --lt-space-3: 12px;
@@ -73,133 +129,124 @@
   --lt-space-6: 32px;
   --lt-space-7: 48px;
 
-  /* ---- Tipografia: Archivo con eje de anchura + JetBrains Mono solo para codigos ---- */
+  /* ---- Tipografia ---- */
   --lt-font-sans: 'Archivo Variable', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   --lt-font-mono:
     'JetBrains Mono Variable', ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, 'Liberation Mono', Menlo, monospace;
-  --lt-display-stretch: 68%; /* condensada de rotulo */
-  --lt-display-tracking: 0.02em;
-  --lt-fs-brand: clamp(1.25rem, 1.1rem + 0.8vw, 1.625rem);
-  --lt-fs-kpi: clamp(2rem, 1.5rem + 2.6vw, 3rem);
-  --lt-fs-kpi-hero: clamp(3.5rem, 2.2rem + 7vw, 5.5rem);
-  --lt-fs-code: clamp(1.25rem, 1.05rem + 1vw, 1.75rem);
+  --lt-fs-brand: clamp(1rem, 0.95rem + 0.3vw, 1.125rem);
+  --lt-fs-kpi: clamp(1.5rem, 1.2rem + 1vw, 2rem);
+  --lt-fs-code: clamp(0.95rem, 0.9rem + 0.25vw, 1.0625rem);
 
-  /* Movimiento mecanico (preciso, sin rebotes ni elastic): solo transform, opacity y clip-path */
-  --lt-ease-out: cubic-bezier(0.2, 0, 0, 1);
-  --lt-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --lt-dur-1: 120ms; /* pulsacion, color */
-  --lt-dur-2: 200ms; /* sello, cifra, entrada */
-  --lt-dur-3: 320ms; /* barras, paginas */
-  --lt-dur: var(--lt-dur-1);
-  --lt-ease: var(--lt-ease-out);
+  /* ---- Movimiento ---- */
+  --lt-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --lt-dur-1: 140ms;
+  --lt-dur-2: 220ms;
+  --lt-dur-3: 340ms;
 
-  /* ---- Tamano tactil y ancho ---- */
-  --lt-touch-min: 48px;
-  --lt-content-max: 1120px;
-  --lt-focus-width: 3px;
-  --lt-focus-offset: 3px;
-  --lt-header-h: calc(3.5rem + var(--ion-safe-area-top, 0px));
+  /* ---- Ergonomia ---- */
+  --lt-touch-min: 44px;
+  --lt-content-max: 1140px;
+  --lt-focus-width: 2px;
+  --lt-focus-offset: 2px;
 
-  /* ---- Colores Ionic (mapeados a la paleta) ---- */
-  --ion-color-primary: #ff5f15;
-  --ion-color-primary-rgb: 255, 95, 21;
-  --ion-color-primary-contrast: #0e0e0e;
-  --ion-color-primary-contrast-rgb: 14, 14, 14;
-  --ion-color-primary-shade: #e0540f;
-  --ion-color-primary-tint: #ff7029;
+  accent-color: var(--lt-accent-fill);
+  scrollbar-color: var(--lt-border-control) transparent;
 
-  --ion-color-secondary: light-dark(#0e0e0e, #f2efe6);
-  --ion-color-secondary-rgb: 14, 14, 14;
-  --ion-color-secondary-contrast: light-dark(#f2efe6, #0e0e0e);
-  --ion-color-secondary-contrast-rgb: 242, 239, 230;
-  --ion-color-secondary-shade: light-dark(#000000, #d5d2ca);
-  --ion-color-secondary-tint: light-dark(#262626, #f4f1e9);
-
-  --ion-color-tertiary: #ff5f15;
-  --ion-color-tertiary-rgb: 255, 95, 21;
-  --ion-color-tertiary-contrast: #0e0e0e;
-  --ion-color-tertiary-contrast-rgb: 14, 14, 14;
-  --ion-color-tertiary-shade: #e0540f;
-  --ion-color-tertiary-tint: #ff7029;
-
-  --ion-color-success: #1e9e4a;
-  --ion-color-success-rgb: 30, 158, 74;
-  --ion-color-success-contrast: #0e0e0e;
-  --ion-color-success-contrast-rgb: 14, 14, 14;
-  --ion-color-success-shade: #1a8b41;
-  --ion-color-success-tint: #35a85c;
-
-  --ion-color-warning: #ff5f15;
-  --ion-color-warning-rgb: 255, 95, 21;
-  --ion-color-warning-contrast: #0e0e0e;
-  --ion-color-warning-contrast-rgb: 14, 14, 14;
-  --ion-color-warning-shade: #e0540f;
-  --ion-color-warning-tint: #ff7029;
-
-  --ion-color-danger: #d62718;
-  --ion-color-danger-rgb: 214, 39, 24;
+  /* ---- Colores Ionic ---- */
+  --ion-color-primary: var(--lt-cta-bg);
+  --ion-color-primary-contrast: var(--lt-cta-fg);
+  --ion-color-secondary: var(--lt-text);
+  --ion-color-secondary-contrast: var(--lt-bg);
+  --ion-color-success: var(--lt-fill-inspected);
+  --ion-color-success-contrast: #ffffff;
+  --ion-color-danger: var(--lt-fill-rejected);
   --ion-color-danger-contrast: #ffffff;
-  --ion-color-danger-contrast-rgb: 255, 255, 255;
-  --ion-color-danger-shade: #bc2315;
-  --ion-color-danger-tint: #da3d2f;
-
-  --ion-color-medium: light-dark(#5b5b55, #b5b2a8);
-  --ion-color-medium-rgb: 91, 91, 85;
-  --ion-color-medium-contrast: light-dark(#ffffff, #0e0e0e);
-  --ion-color-medium-contrast-rgb: 255, 255, 255;
-  --ion-color-medium-shade: light-dark(#4f4f4a, #9f9c93);
-  --ion-color-medium-tint: light-dark(#6b6b65, #bbb8af);
-
-  --ion-color-light: #f2efe6;
-  --ion-color-light-rgb: 242, 239, 230;
-  --ion-color-light-contrast: #0e0e0e;
-  --ion-color-light-contrast-rgb: 14, 14, 14;
-  --ion-color-light-shade: #d5d2ca;
-  --ion-color-light-tint: #f4f1e9;
-
-  --ion-color-dark: #0e0e0e;
-  --ion-color-dark-rgb: 14, 14, 14;
-  --ion-color-dark-contrast: #f2efe6;
-  --ion-color-dark-contrast-rgb: 242, 239, 230;
-  --ion-color-dark-shade: #000000;
-  --ion-color-dark-tint: #262626;
-
-  /* ---- Superficies Ionic ---- */
+  --ion-color-medium: var(--lt-text-muted);
   --ion-background-color: var(--lt-bg);
   --ion-text-color: var(--lt-text);
-  --ion-item-background: var(--lt-surface-1);
+  --ion-item-background: transparent;
   --ion-toolbar-background: var(--lt-bar-bg);
   --ion-toolbar-color: var(--lt-bar-text);
-  --ion-toolbar-border-color: var(--lt-signal);
-  --ion-card-background: var(--lt-surface-2);
-  --ion-card-color: var(--lt-text);
+  --ion-toolbar-border-color: var(--lt-border);
   --ion-border-color: var(--lt-border);
   --ion-placeholder-color: var(--lt-text-muted);
   --ion-placeholder-opacity: 1;
   --ion-tab-bar-background: var(--lt-bar-bg);
   --ion-font-family: var(--lt-font-sans);
+
+  @media (prefers-color-scheme: dark) {
+    --lt-bg: var(--lt-bg-dark);
+    --lt-surface-1: var(--lt-surface-1-dark);
+    --lt-surface-2: var(--lt-surface-2-dark);
+    --lt-surface-3: var(--lt-surface-3-dark);
+    --lt-border: var(--lt-border-dark);
+    --lt-border-soft: var(--lt-border-dark);
+    --lt-border-strong: var(--lt-border-strong-dark);
+    --lt-border-control: var(--lt-border-control-dark);
+    --lt-text: var(--lt-text-dark);
+    --lt-text-muted: var(--lt-text-muted-dark);
+    --lt-bar-bg: var(--lt-bar-bg-dark);
+    --lt-bar-text: var(--lt-bar-text-dark);
+    --lt-bar-muted: var(--lt-bar-muted-dark);
+    --lt-accent-fill: var(--lt-accent-fill-dark);
+    --lt-on-accent: var(--lt-on-accent-dark);
+    --lt-accent-text: var(--lt-accent-text-dark);
+    --lt-accent-soft: var(--lt-accent-soft-dark);
+    --lt-cta-bg: var(--lt-cta-bg-dark);
+    --lt-cta-hover: var(--lt-cta-hover-dark);
+    --lt-cta-fg: var(--lt-cta-fg-dark);
+    --lt-status-transit: var(--lt-status-transit-dark);
+    --lt-status-inspected: var(--lt-status-inspected-dark);
+    --lt-status-rejected: var(--lt-status-rejected-dark);
+    --lt-fill-transit: var(--lt-fill-transit-dark);
+    --lt-fill-inspected: var(--lt-fill-inspected-dark);
+    --lt-fill-rejected: var(--lt-fill-rejected-dark);
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --lt-bg: light-dark(var(--lt-bg-light), var(--lt-bg-dark));
+    --lt-surface-1: light-dark(var(--lt-surface-1-light), var(--lt-surface-1-dark));
+    --lt-surface-2: light-dark(var(--lt-surface-2-light), var(--lt-surface-2-dark));
+    --lt-surface-3: light-dark(var(--lt-surface-3-light), var(--lt-surface-3-dark));
+    --lt-border: light-dark(var(--lt-border-light), var(--lt-border-dark));
+    --lt-border-soft: light-dark(var(--lt-border-light), var(--lt-border-dark));
+    --lt-border-strong: light-dark(var(--lt-border-strong-light), var(--lt-border-strong-dark));
+    --lt-border-control: light-dark(var(--lt-border-control-light), var(--lt-border-control-dark));
+    --lt-text: light-dark(var(--lt-text-light), var(--lt-text-dark));
+    --lt-text-muted: light-dark(var(--lt-text-muted-light), var(--lt-text-muted-dark));
+    --lt-bar-bg: light-dark(var(--lt-bar-bg-light), var(--lt-bar-bg-dark));
+    --lt-bar-text: light-dark(var(--lt-bar-text-light), var(--lt-bar-text-dark));
+    --lt-bar-muted: light-dark(var(--lt-bar-muted-light), var(--lt-bar-muted-dark));
+    --lt-accent-fill: light-dark(var(--lt-accent-fill-light), var(--lt-accent-fill-dark));
+    --lt-on-accent: light-dark(var(--lt-on-accent-light), var(--lt-on-accent-dark));
+    --lt-accent-text: light-dark(var(--lt-accent-text-light), var(--lt-accent-text-dark));
+    --lt-accent-soft: light-dark(var(--lt-accent-soft-light), var(--lt-accent-soft-dark));
+    --lt-cta-bg: light-dark(var(--lt-cta-bg-light), var(--lt-cta-bg-dark));
+    --lt-cta-hover: light-dark(var(--lt-cta-hover-light), var(--lt-cta-hover-dark));
+    --lt-cta-fg: light-dark(var(--lt-cta-fg-light), var(--lt-cta-fg-dark));
+    --lt-status-transit: light-dark(var(--lt-status-transit-light), var(--lt-status-transit-dark));
+    --lt-status-inspected: light-dark(var(--lt-status-inspected-light), var(--lt-status-inspected-dark));
+    --lt-status-rejected: light-dark(var(--lt-status-rejected-light), var(--lt-status-rejected-dark));
+    --lt-fill-transit: light-dark(var(--lt-fill-transit-light), var(--lt-fill-transit-dark));
+    --lt-fill-inspected: light-dark(var(--lt-fill-inspected-light), var(--lt-fill-inspected-dark));
+    --lt-fill-rejected: light-dark(var(--lt-fill-rejected-light), var(--lt-fill-rejected-dark));
+  }
 }
 
-/* Tripletes RGB de fondo/texto que Ionic usa para efectos con transparencia: no admiten
-   light-dark(), asi que se declaran por tema (solo estas dos lineas se repiten). */
 :root,
 :root[data-theme='dark'] {
-  --ion-background-color-rgb: 20, 20, 19;
-  --ion-text-color-rgb: 242, 239, 230;
+  --ion-background-color-rgb: 13, 13, 12;
+  --ion-text-color-rgb: 242, 240, 234;
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme='dark']) {
-    --ion-background-color-rgb: 227, 225, 218;
-    --ion-text-color-rgb: 14, 14, 14;
+    --ion-background-color-rgb: 244, 243, 238;
+    --ion-text-color-rgb: 20, 20, 19;
   }
 }
 :root[data-theme='light'] {
-  --ion-background-color-rgb: 227, 225, 218;
-  --ion-text-color-rgb: 14, 14, 14;
-}
-
-/* Selector manual de tema (Ajustes): fuerza la rama clara u oscura de light-dark() */
-:root[data-theme='light'] {
+  --ion-background-color-rgb: 244, 243, 238;
+  --ion-text-color-rgb: 20, 20, 19;
   color-scheme: light;
 }
 :root[data-theme='dark'] {

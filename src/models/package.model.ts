@@ -17,6 +17,21 @@ export interface WarehousePackage {
   readonly timestamp: Date;
 }
 
+/** Datos necesarios para registrar un nuevo paquete en el turno. */
+export interface NewPackageInput {
+  readonly destinationHub: string;
+  readonly weightKg: number;
+  readonly priority: PackagePriority;
+}
+
+/** Nota de inspección añadida por el operario a un paquete. */
+export interface PackageNote {
+  readonly id: string;
+  readonly packageId: string;
+  readonly text: string;
+  readonly at: Date;
+}
+
 /** Evento de cambio de estado emitido por la UI. */
 export type StatusChangeEvent = {
   readonly id: string;

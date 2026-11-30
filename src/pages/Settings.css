@@ -1,8 +1,20 @@
-/* Ajustes: paneles con conmutador industrial y ficha de version */
+/* Ajustes: selector de tema, exportacion de manifiesto y ficha tecnica */
 .lt-set-hint {
-  margin: 0 0 var(--lt-space-3);
-  max-width: 48ch;
+  margin: 0 0 var(--lt-space-4);
+  max-width: 54ch;
+  font-size: 0.9375rem;
   text-wrap: pretty;
+}
+.lt-set-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lt-space-3);
+}
+.lt-set-feedback {
+  margin: var(--lt-space-3) 0 0;
+  font-family: var(--lt-font-mono);
+  font-size: 0.8125rem;
+  color: var(--lt-status-inspected);
 }
 .lt-set-about {
   display: grid;
@@ -12,19 +24,21 @@
 .lt-set-about dt,
 .lt-set-about dd {
   margin: 0;
-  padding: var(--lt-space-2) 0;
-  border-bottom: var(--lt-rule-thin) dashed var(--lt-border-soft);
+  padding: var(--lt-space-3) 0;
+  border-bottom: 1px solid var(--lt-border-soft);
 }
 .lt-set-about dt {
-  padding-inline-end: var(--lt-space-5);
-  font-stretch: var(--lt-display-stretch);
-  font-size: 1.125rem;
-  font-weight: 700;
-  letter-spacing: var(--lt-display-tracking);
+  padding-inline-end: var(--lt-space-6);
+  font-family: var(--lt-font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--lt-text-muted);
+  align-self: center;
 }
 .lt-set-about dd {
+  font-size: 0.9375rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }

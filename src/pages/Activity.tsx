@@ -35,7 +35,7 @@ const Activity: React.FC = () => {
           </IonTitle>
         </IonToolbar>
       </IonHeader>
-      <IonContent fullscreen className="lt-page__content">
+      <IonContent className="lt-page__content">
         <main className="lt-page__main" ref={mainRef}>
           <div className="lt-act-toolbar">
             <p className="lt-muted">Cambios de estado, del más reciente al más antiguo.</p>

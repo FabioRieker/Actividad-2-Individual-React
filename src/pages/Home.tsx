@@ -1,17 +1,22 @@
 import {
   IonButton,
   IonContent,
-  IonPage,
-  IonSearchbar,
-  IonSegment,
-  IonSegmentButton,
+  IonHeader,
+  IonIcon,
   IonItem,
   IonItemOption,
   IonItemOptions,
   IonItemSliding,
   IonLabel,
   IonList,
+  IonPage,
+  IonSearchbar,
+  IonSegment,
+  IonSegmentButton,
+  IonTitle,
+  IonToolbar,
 } from '@ionic/react';
+import { addOutline, arrowUndoOutline } from 'ionicons/icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
@@ -19,9 +24,13 @@ import { PackageCard } from '../components/PackageCard';
 import { useDebouncedSearchTerm } from '../hooks/useDebouncedSearchTerm';
 import { useFocusHeading } from '../hooks/useFocusHeading';
 import { usePageEnter } from '../hooks/usePageEnter';
-import type { PackageStatus, PriorityFilter, StatusChangeEvent } from '../models/package.model';
-import { updateStatus, usePackages } from '../services/packageStore';
+import type { PackagePriority, PackageStatus, PriorityFilter, StatusChangeEvent } from '../models/package.model';
+import { HUBS } from '../services/hubs';
+import { addPackage, undoLast, updateStatus, usePackages } from '../services/packageStore';
 import './Home.css';
+
+type StatusFilter = 'ALL' | PackageStatus;
+type SortKey = 'code' | 'weight' | 'priority' | 'recent';
 
 const PRIORITY_OPTIONS: readonly { readonly value: PriorityFilter; readonly label: string }[] = [
   { value: 'ALL', label: 'Todas' },
@@ -29,6 +38,19 @@ const PRIORITY_OPTIONS: readonly { readonly value: PriorityFilter; readonly labe
   { value: 'STANDARD', label: 'Media' },
   { value: 'LOW', label: 'Baja' },
 ];
+
+const STATUS_FILTERS: readonly { readonly value: StatusFilter; readonly label: string }[] = [
+  { value: 'ALL', label: 'Todos' },
+  { value: 'IN_TRANSIT', label: 'En tránsito' },
+  { value: 'INSPECTED', label: 'Inspeccionados' },
+  { value: 'REJECTED', label: 'Rechazados' },
+];
+
+const PRIORITY_RANK: Record<PackagePriority, number> = {
+  CRITICAL: 0,
+  STANDARD: 1,
+  LOW: 2,
+};
 
 function isPriorityFilter(value: unknown): value is PriorityFilter {
   return PRIORITY_OPTIONS.some((option) => option.value === value);
@@ -42,10 +64,6 @@ const STATUS_ANNOUNCEMENT: Record<PackageStatus, string> = {
 
 const SEARCH_LABEL = 'Buscar código o destino';
 
-/**
- * Aplica el cambio dentro de una View Transition (fundido corto) cuando el navegador la soporta
- * y el usuario no pide movimiento reducido; si no, lo aplica directamente.
- */
 function runWithViewTransition(update: () => void): void {
   const reduceMotion =
     typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -58,7 +76,6 @@ function runWithViewTransition(update: () => void): void {
   });
 }
 
-/** Cifra de un indicador: al cambiar, el digito se «teclea» con un breve desplazamiento vertical. */
 function KpiValue({ value }: { readonly value: number }) {
   const [shown, setShown] = useState(value);
   const [changed, setChanged] = useState(false);
@@ -75,22 +92,37 @@ function KpiValue({ value }: { readonly value: number }) {
 
 const Home: React.FC = () => {
   const searchbarRef = useRef<HTMLIonSearchbarElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const headingRef = useFocusHeading();
   const mainRef = usePageEnter<HTMLElement>();
-  const [intro, setIntro] = useState(true);
   const packages = usePackages();
   const [query, setQuery] = useState('');
   const [term, setSearchInput] = useDebouncedSearchTerm();
   const [priority, setPriority] = useState<PriorityFilter>('ALL');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
+  const [sortBy, setSortBy] = useState<SortKey>('code');
   const [announcement, setAnnouncement] = useState('');
+  const [lastAction, setLastAction] = useState<string | null>(null);
+
+  // Estado del formulario de alta de paquete (<dialog>)
+  const [newHub, setNewHub] = useState<string>(HUBS[1]?.name ?? 'Barcelona - El Prat');
+  const [newWeight, setNewWeight] = useState('5.5');
+  const [newPriority, setNewPriority] = useState<PackagePriority>('STANDARD');
 
   const visible = useMemo(() => {
-    return packages.filter(
+    const filtered = packages.filter(
       (p) =>
         (priority === 'ALL' || p.priority === priority) &&
+        (statusFilter === 'ALL' || p.status === statusFilter) &&
         (term === '' || p.trackingCode.toLowerCase().includes(term) || p.destinationHub.toLowerCase().includes(term)),
     );
-  }, [packages, term, priority]);
+    if (sortBy === 'code') return filtered;
+    const copy = [...filtered];
+    if (sortBy === 'weight') copy.sort((a, b) => b.weightKg - a.weightKg);
+    else if (sortBy === 'priority') copy.sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]);
+    else if (sortBy === 'recent') copy.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
+    return copy;
+  }, [packages, term, priority, statusFilter, sortBy]);
 
   const kpis = useMemo(
     () => ({
@@ -101,20 +133,27 @@ const Home: React.FC = () => {
     [packages],
   );
 
-  // La entrada escalonada de la lista solo se reproduce en la primera carga.
+  // Atajo de teclado '/' para enfocar el buscador rapidamente
   useEffect(() => {
-    const timer = window.setTimeout(() => setIntro(false), 900);
-    return () => window.clearTimeout(timer);
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      e.preventDefault();
+      void searchbarRef.current?.setFocus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
   }, []);
 
   const clearFilters = useCallback((): void => {
     setQuery('');
     setSearchInput('');
     setPriority('ALL');
+    setStatusFilter('ALL');
+    setSortBy('code');
   }, [setSearchInput]);
 
-  // Ionic fija aria-label="search text" en el input interno y no lo reenvía desde el host:
-  // se sustituye por el mismo texto que describe el campo para que el nombre accesible esté en español.
   useEffect(() => {
     let active = true;
     void customElements
@@ -134,12 +173,45 @@ const Home: React.FC = () => {
       runWithViewTransition(() => {
         updateStatus(e.id, e.newStatus);
         if (target && target.status !== e.newStatus) {
-          setAnnouncement(`${target.trackingCode} marcado como ${STATUS_ANNOUNCEMENT[e.newStatus]}`);
+          const msg = `${target.trackingCode} marcado como ${STATUS_ANNOUNCEMENT[e.newStatus]}`;
+          setAnnouncement(msg);
+          setLastAction(msg);
         }
       });
     },
     [packages],
   );
+
+  const handleUndoBanner = useCallback((): void => {
+    const undone = undoLast();
+    if (undone) {
+      setAnnouncement(`Cambio deshecho: ${undone.trackingCode}`);
+    }
+    setLastAction(null);
+  }, []);
+
+  const openNewDialog = (): void => {
+    dialogRef.current?.showModal();
+  };
+
+  const closeNewDialog = (): void => {
+    dialogRef.current?.close();
+  };
+
+  const handleCreateSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    const parsedWeight = Number.parseFloat(newWeight.replace(',', '.'));
+    if (Number.isNaN(parsedWeight) || parsedWeight <= 0) return;
+    const created = addPackage({
+      destinationHub: newHub,
+      weightKg: parsedWeight,
+      priority: newPriority,
+    });
+    setAnnouncement(`Nuevo envío ${created.trackingCode} registrado para ${created.destinationHub}`);
+    setNewWeight('5.5');
+    setNewPriority('STANDARD');
+    closeNewDialog();
+  };
 
   const total = packages.length;
   const kpiCells: readonly { readonly key: string; readonly label: string; readonly value: number }[] = [
@@ -155,16 +227,31 @@ const Home: React.FC = () => {
         : `${total} paquetes`
       : `${visible.length} de ${total} ${total === 1 ? 'paquete' : 'paquetes'}`;
 
+  const hasFilters = query !== '' || priority !== 'ALL' || statusFilter !== 'ALL' || sortBy !== 'code';
+
   return (
-    <IonPage>
-      <IonContent fullscreen className="lt-content">
-        <header className="lt-topbar">
-          <p className="lt-brand__name">LogiTrack Express</p>
-          <p className="lt-topbar__dock">
-            <span>Muelle</span>
-            <span className="lt-topbar__dock-no">02</span>
-          </p>
-        </header>
+    <IonPage className="lt-home-page">
+      <IonHeader className="lt-home-header">
+        <IonToolbar>
+          <IonTitle>
+            <span className="lt-brand">
+              <span className="lt-brand__mark" aria-hidden="true" />
+              <span className="lt-brand__name">LogiTrack Express</span>
+            </span>
+          </IonTitle>
+          <div slot="end" className="lt-home-actions">
+            <span className="lt-dock">
+              <span className="lt-dock__label">Muelle</span>
+              <span className="lt-dock__no">02</span>
+            </span>
+            <button type="button" className="lt-new-btn" onClick={openNewDialog}>
+              <IonIcon icon={addOutline} aria-hidden="true" />
+              <span>Nuevo envío</span>
+            </button>
+          </div>
+        </IonToolbar>
+      </IonHeader>
+      <IonContent className="lt-content">
         <div className="lt-controls" role="search">
           <IonSearchbar
             ref={searchbarRef}
@@ -197,12 +284,14 @@ const Home: React.FC = () => {
           <h1 className="lt-sr-only" ref={headingRef} tabIndex={-1}>
             Listado de paquetes
           </h1>
+
+          {/* Franja editorial abierta (reglas horizontales 1 px, sin caja externa) */}
           <div className="lt-overview">
             <ul className="lt-kpis" aria-label="Resumen por estado">
               {kpiCells.map((cell) => (
                 <li key={cell.key} className={`lt-kpi lt-kpi--${cell.key}`}>
-                  <KpiValue value={cell.value} />
                   <span className="lt-kpi__label">{cell.label}</span>
+                  <KpiValue value={cell.value} />
                 </li>
               ))}
             </ul>
@@ -218,29 +307,84 @@ const Home: React.FC = () => {
               )}
             </span>
           </div>
+
           <div role="status" className="lt-sr-only">
             {announcement}
           </div>
-          <p className="lt-result-count" role="status" aria-live="polite">
-            {countLabel}
-          </p>
+
+          {/* Filtros de estado + ordenacion + contador */}
+          <div className="lt-subbar">
+            <div className="lt-status-tabs" role="group" aria-label="Filtrar por estado">
+              {STATUS_FILTERS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={`lt-status-tab${statusFilter === opt.value ? ' is-active' : ''}`}
+                  aria-pressed={statusFilter === opt.value}
+                  onClick={() => setStatusFilter(opt.value)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <div className="lt-subbar__right">
+              <p className="lt-result-count" role="status" aria-live="polite">
+                {countLabel}
+              </p>
+              <label className="lt-sort">
+                <span className="lt-sr-only">Ordenar paquetes</span>
+                <select
+                  className="lt-sort__select"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as SortKey)}
+                >
+                  <option value="code">Orden: Código</option>
+                  <option value="weight">Mayor peso</option>
+                  <option value="priority">Mayor prioridad</option>
+                  <option value="recent">Más reciente</option>
+                </select>
+              </label>
+              {hasFilters && (
+                <button type="button" className="lt-clear-inline" onClick={clearFilters}>
+                  Limpiar
+                </button>
+              )}
+            </div>
+          </div>
+
+          {lastAction && (
+            <div className="lt-undo-bar">
+              <span>{lastAction}</span>
+              <div className="lt-undo-bar__actions">
+                <button type="button" className="lt-undo-btn" onClick={handleUndoBanner}>
+                  <IonIcon icon={arrowUndoOutline} aria-hidden="true" />
+                  <span>Deshacer</span>
+                </button>
+                <button
+                  type="button"
+                  className="lt-undo-dismiss"
+                  aria-label="Cerrar aviso"
+                  onClick={() => setLastAction(null)}
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          )}
+
           {visible.length === 0 ? (
             <div className="lt-empty">
               <h2 className="lt-empty__title">Sin paquetes</h2>
               <p className="lt-empty__text">
-                Ningún paquete coincide con la búsqueda o el filtro. Prueba con otro código o selecciona Todas.
+                Ningún paquete coincide con la búsqueda o los filtros activos. Prueba con otro término o restablece los
+                filtros.
               </p>
               <IonButton fill="outline" className="lt-btn-outline" onClick={clearFilters}>
                 Limpiar filtros
               </IonButton>
             </div>
           ) : (
-            <IonList
-              className={`lt-grid${intro ? ' lt-grid--intro' : ''}`}
-              lines="none"
-              role="list"
-              aria-label="Paquetes"
-            >
+            <IonList className="lt-grid" lines="none" role="list" aria-label="Paquetes">
               {visible.map((pkg) => (
                 <IonItemSliding key={pkg.id}>
                   <IonItem lines="none" className="lt-item">
@@ -266,6 +410,65 @@ const Home: React.FC = () => {
           )}
         </main>
       </IonContent>
+
+      {/* Dialogo modal nativo para registrar nuevos paquetes en el turno */}
+      <dialog ref={dialogRef} className="lt-dialog" aria-labelledby="new-pkg-title">
+        <div className="lt-dialog__head">
+          <h2 id="new-pkg-title" className="lt-dialog__title">
+            Registrar nuevo envío
+          </h2>
+          <button type="button" className="lt-dialog__close" aria-label="Cerrar formulario" onClick={closeNewDialog}>
+            ×
+          </button>
+        </div>
+        <form className="lt-dialog__form" onSubmit={handleCreateSubmit}>
+          <label className="lt-field">
+            <span className="lt-field__label">Hub de destino</span>
+            <select className="lt-field__input" value={newHub} onChange={(e) => setNewHub(e.target.value)}>
+              {HUBS.map((hub) => (
+                <option key={hub.id} value={hub.name}>
+                  {hub.short} · {hub.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="lt-field-row">
+            <label className="lt-field">
+              <span className="lt-field__label">Peso (kg)</span>
+              <input
+                className="lt-field__input lt-mono"
+                type="number"
+                step="0.1"
+                min="0.1"
+                max="500"
+                required
+                value={newWeight}
+                onChange={(e) => setNewWeight(e.target.value)}
+              />
+            </label>
+            <label className="lt-field">
+              <span className="lt-field__label">Prioridad</span>
+              <select
+                className="lt-field__input"
+                value={newPriority}
+                onChange={(e) => setNewPriority(e.target.value as PackagePriority)}
+              >
+                <option value="CRITICAL">Alta</option>
+                <option value="STANDARD">Media</option>
+                <option value="LOW">Baja</option>
+              </select>
+            </label>
+          </div>
+          <div className="lt-dialog__foot">
+            <button type="button" className="lt-btn" onClick={closeNewDialog}>
+              Cancelar
+            </button>
+            <button type="submit" className="lt-btn lt-btn--primary">
+              Registrar y despachar
+            </button>
+          </div>
+        </form>
+      </dialog>
     </IonPage>
   );
 };
