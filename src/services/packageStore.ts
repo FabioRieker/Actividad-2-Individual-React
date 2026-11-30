@@ -8,101 +8,32 @@ import type {
   WarehousePackage,
 } from '../models/package.model';
 
+import { buildHubs } from './hubs';
+import type { HubDef } from './hubs';
 import type { PackageRepository } from './packageRepository';
 
-/** Origen de los datos que muestra la interfaz. */
-export type DataSource = 'local' | 'loading' | 'remote' | 'error';
+/**
+ * Origen de los datos que muestra la interfaz. La app no lleva datos propios:
+ * 'none' significa que no hay base de datos configurada y la lista está vacía.
+ */
+export type DataSource = 'none' | 'loading' | 'remote' | 'error';
 
-function createMock(): readonly WarehousePackage[] {
-  const packages: readonly WarehousePackage[] = [
-    {
-      id: '3f8a1c52-7b3e-4d19-9a6c-0e5d2b7f1a01',
-      trackingCode: 'LTK-0001-ES',
-      destinationHub: 'Madrid - Coslada',
-      weightKg: 4.2,
-      priority: 'CRITICAL',
-      status: 'IN_TRANSIT',
-      timestamp: new Date('2026-03-02T08:15:00Z'),
-    },
-    {
-      id: '9b2e4d70-1c6a-4f83-8d52-6a1f3c9e2b02',
-      trackingCode: 'LTK-0002-ES',
-      destinationHub: 'Barcelona - El Prat',
-      weightKg: 12.75,
-      priority: 'STANDARD',
-      status: 'INSPECTED',
-      timestamp: new Date('2026-03-02T09:40:00Z'),
-    },
-    {
-      id: 'c41d7e96-5a28-4b0f-a3e1-2d8c6f4b7a03',
-      trackingCode: 'LTK-0003-ES',
-      destinationHub: 'Valencia - Silla',
-      weightKg: 0.8,
-      priority: 'LOW',
-      status: 'REJECTED',
-      timestamp: new Date('2026-03-02T10:05:00Z'),
-    },
-    {
-      id: '7d5f0a38-e2b4-4c61-b9a7-8f3e1d6c5b04',
-      trackingCode: 'LTK-0004-ES',
-      destinationHub: 'Sevilla - La Rinconada',
-      weightKg: 23.4,
-      priority: 'CRITICAL',
-      status: 'INSPECTED',
-      timestamp: new Date('2026-03-03T07:30:00Z'),
-    },
-    {
-      id: 'a86c3b14-9d07-4e52-8c1a-5b2f7e0d9c05',
-      trackingCode: 'LTK-0005-ES',
-      destinationHub: 'Bilbao - Zamudio',
-      weightKg: 7.1,
-      priority: 'STANDARD',
-      status: 'IN_TRANSIT',
-      timestamp: new Date('2026-03-03T11:20:00Z'),
-    },
-    {
-      id: '2e9b6f81-4a3d-4c75-b0e8-1c7a5d3f8b06',
-      trackingCode: 'LTK-0006-ES',
-      destinationHub: 'Zaragoza - Plaza',
-      weightKg: 15.0,
-      priority: 'LOW',
-      status: 'IN_TRANSIT',
-      timestamp: new Date('2026-03-03T13:50:00Z'),
-    },
-    {
-      id: 'f07a4d25-b81c-4e93-9d60-3a9e2c5b1f07',
-      trackingCode: 'LTK-0007-ES',
-      destinationHub: 'Málaga - Guadalhorce',
-      weightKg: 2.35,
-      priority: 'CRITICAL',
-      status: 'REJECTED',
-      timestamp: new Date('2026-03-04T08:00:00Z'),
-    },
-    {
-      id: '5c1e8a97-3f64-4b28-a7d5-9e0b4f6a2d08',
-      trackingCode: 'LTK-0008-ES',
-      destinationHub: 'A Coruña - Sabón',
-      weightKg: 9.9,
-      priority: 'STANDARD',
-      status: 'INSPECTED',
-      timestamp: new Date('2026-03-04T12:25:00Z'),
-    },
-  ];
-  return Object.freeze(packages.map((p) => Object.freeze(p)));
-}
+const EMPTY_PACKAGES: readonly WarehousePackage[] = Object.freeze([]);
+const EMPTY_HUBS: readonly HubDef[] = Object.freeze([]);
 
 /**
  * Estado privado del módulo; los arrays nunca se mutan, solo se reemplazan por una
- * copia nueva en cada operación.
+ * copia nueva en cada operación. Empieza vacío: todo se carga desde Supabase.
  */
-let state: readonly WarehousePackage[] = createMock();
+let state: readonly WarehousePackage[] = EMPTY_PACKAGES;
+let hubs: readonly HubDef[] = EMPTY_HUBS;
 let history: readonly ActivityEntry[] = Object.freeze([]);
 /** Notas de inspección: viven solo en memoria durante el turno (no se guardan en Supabase). */
 let notes: readonly PackageNote[] = Object.freeze([]);
 let entrySeq = 0;
-let pkgSeq = 8;
+let pkgSeq = 0;
 let noteSeq = 0;
-let source: DataSource = 'local';
+let source: DataSource = 'none';
 let repository: PackageRepository | null = null;
 const listeners = new Set<() => void>();
 
@@ -142,12 +73,17 @@ export function getActivitySnapshot(): readonly ActivityEntry[] {
   return history;
 }
 
+/** Catálogo de hubs cargado de la base de datos. */
+export function getHubsSnapshot(): readonly HubDef[] {
+  return hubs;
+}
+
 /** Notas de inspección registradas por los operarios durante el turno. */
 export function getNotesSnapshot(): readonly PackageNote[] {
   return notes;
 }
 
-/** Origen actual de los datos (mock local, cargando, base de datos o error). */
+/** Origen actual de los datos (sin base de datos, cargando, base de datos o error). */
 export function getDataSourceSnapshot(): DataSource {
   return source;
 }
@@ -155,16 +91,17 @@ export function getDataSourceSnapshot(): DataSource {
 /**
  * Conecta el store a un repositorio persistente: carga los paquetes y, desde
  * ese momento, cada cambio de estado, alta o desvío se guarda también en la base de datos.
- * Si la carga falla se conservan los datos locales y el origen pasa a 'error'.
+ * Si la carga falla, la lista queda como estaba (vacía al arrancar) y el origen pasa a 'error'.
  */
 export async function connectRepository(repo: PackageRepository): Promise<void> {
   source = 'loading';
   notify();
   try {
-    const remote = await repo.list();
+    const [remote, hubRecords] = await Promise.all([repo.list(), repo.listHubs()]);
     state = Object.freeze([...remote]);
+    hubs = buildHubs(hubRecords);
     history = Object.freeze([]);
-    pkgSeq = Math.max(pkgSeq, highestTrackingSeq(remote));
+    pkgSeq = highestTrackingSeq(remote);
     repository = repo;
     source = 'remote';
   } catch {
@@ -294,8 +231,8 @@ export function undoLast(): ActivityEntry | undefined {
 }
 
 /**
- * Reinicia el turno: vacía historial y notas. Con base de datos conectada vuelve a
- * cargar los paquetes tal como están guardados; sin ella restablece el lote de demostración.
+ * Reinicia el turno: vacía historial y notas y vuelve a cargar los paquetes tal como
+ * están guardados en la base de datos. Sin base de datos la lista queda vacía.
  */
 export async function resetShift(): Promise<void> {
   history = Object.freeze([]);
@@ -304,8 +241,8 @@ export async function resetShift(): Promise<void> {
   noteSeq = 0;
   const repo = repository;
   if (!repo) {
-    state = createMock();
-    pkgSeq = 8;
+    state = EMPTY_PACKAGES;
+    pkgSeq = 0;
     notify();
     return;
   }
@@ -313,15 +250,16 @@ export async function resetShift(): Promise<void> {
   await connectRepository(repo);
 }
 
-/** Restablece el mock inicial, desconecta la base de datos y vacía historial y notas (uso en tests). */
+/** Vacía todo el estado y desconecta la base de datos (uso en tests). */
 export function resetStore(): void {
-  state = createMock();
+  state = EMPTY_PACKAGES;
+  hubs = EMPTY_HUBS;
   history = Object.freeze([]);
   notes = Object.freeze([]);
   entrySeq = 0;
-  pkgSeq = 8;
+  pkgSeq = 0;
   noteSeq = 0;
-  source = 'local';
+  source = 'none';
   repository = null;
   notify();
 }
@@ -334,6 +272,11 @@ export function usePackages(): readonly WarehousePackage[] {
 /** Hook de lectura reactiva del historial de cambios. */
 export function useActivity(): readonly ActivityEntry[] {
   return useSyncExternalStore(subscribe, getActivitySnapshot);
+}
+
+/** Hook de lectura reactiva del catálogo de hubs. */
+export function useHubs(): readonly HubDef[] {
+  return useSyncExternalStore(subscribe, getHubsSnapshot);
 }
 
 /** Hook de lectura reactiva de las notas de inspección. */

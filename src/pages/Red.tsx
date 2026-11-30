@@ -21,39 +21,26 @@ import {
   BALEARES_OUTLINES,
   CANARIAS_OUTLINES,
   CANARY_BOX,
-  CENTER_HUB,
   FRANCE_OUTLINE,
   GRATICULE_LATS,
   GRATICULE_LONS,
-  HUBS,
   PORTUGAL_OUTLINE,
   SPAIN_OUTLINE,
   VIEWBOX,
+  centerHub,
   routeForHub,
   simulate,
   summarizeHubs,
   type HubDef,
   type Point,
 } from '../services/fleetSimulation';
-import { addPackage, reroutePackage, updateStatus, usePackages } from '../services/packageStore';
+import { addPackage, reroutePackage, updateStatus, useHubs, usePackages } from '../services/packageStore';
 import { STATUS_LABEL } from '../utils/labels';
 import './PageShell.css';
 import './Red.css';
 
-type LabelPlacement = { readonly dx: number; readonly dy: number; readonly anchor: 'start' | 'middle' | 'end' };
 type StatusFilter = 'ALL' | PackageStatus;
 type SimSpeed = 1 | 2 | 4;
-
-const LABELS: Record<string, LabelPlacement> = {
-  madrid: { dx: -16, dy: -16, anchor: 'end' },
-  barcelona: { dx: 12, dy: -10, anchor: 'start' },
-  valencia: { dx: 14, dy: 4, anchor: 'start' },
-  sevilla: { dx: -14, dy: 4, anchor: 'end' },
-  bilbao: { dx: 0, dy: -16, anchor: 'middle' },
-  zaragoza: { dx: 14, dy: 4, anchor: 'start' },
-  malaga: { dx: 14, dy: 8, anchor: 'start' },
-  coruna: { dx: 0, dy: -16, anchor: 'middle' },
-};
 
 const STATUS_CLASS: Record<PackageStatus, string> = {
   IN_TRANSIT: 'transit',
@@ -114,6 +101,8 @@ const Red: React.FC = () => {
   const headingRef = useFocusHeading();
   const mainRef = usePageEnter<HTMLDivElement>();
   const packages = usePackages();
+  const hubs = useHubs();
+  const center = centerHub(hubs);
   const [active, setActive] = useState(true);
   const [paused, setPaused] = useState(false);
   const [speed, setSpeed] = useState<SimSpeed>(1);
@@ -129,31 +118,33 @@ const Red: React.FC = () => {
   const markerNodes = useRef(new Map<string, SVGGElement>());
   const panelRef = useRef<HTMLElement>(null);
   const packagesRef = useRef(packages);
+  const hubsRef = useRef(hubs);
 
   useIonViewDidEnter(() => setActive(true));
   useIonViewWillLeave(() => setActive(false));
 
   useEffect(() => {
     packagesRef.current = packages;
+    hubsRef.current = hubs;
   });
 
-  const summaries = useMemo(() => summarizeHubs(packages), [packages]);
-  const markers = useMemo(() => simulate(packages, SNAPSHOT_TIME), [packages]);
-  const selectedHub = HUBS.find((hub) => hub.id === selectedId);
-  const highlightedHub = selectedHub ?? HUBS.find((hub) => hub.id === hoveredId);
+  const summaries = useMemo(() => summarizeHubs(packages, hubs), [packages, hubs]);
+  const markers = useMemo(() => simulate(packages, hubs, SNAPSHOT_TIME), [packages, hubs]);
+  const selectedHub = hubs.find((hub) => hub.id === selectedId);
+  const highlightedHub = selectedHub ?? hubs.find((hub) => hub.id === hoveredId);
   const selectedPackages = useMemo(
     () => (selectedHub ? packages.filter((p) => p.destinationHub === selectedHub.name) : []),
     [packages, selectedHub],
   );
   const selectedWeight = useMemo(() => selectedPackages.reduce((sum, p) => sum + p.weightKg, 0), [selectedPackages]);
   const movingCount = useMemo(
-    () => packages.filter((p) => p.status === 'IN_TRANSIT' && p.destinationHub !== CENTER_HUB.name).length,
-    [packages],
+    () => packages.filter((p) => p.status === 'IN_TRANSIT' && p.destinationHub !== center?.name).length,
+    [packages, center],
   );
 
   // Las marcas en transito se mueven directamente en el DOM (60 fps sin re-render por fotograma).
   const onFrame = useCallback((time: number): void => {
-    for (const marker of simulate(packagesRef.current, time)) {
+    for (const marker of simulate(packagesRef.current, hubsRef.current, time)) {
       if (!marker.moving) continue;
       const node = markerNodes.current.get(marker.id);
       if (!node) continue;
@@ -204,7 +195,7 @@ const Red: React.FC = () => {
 
   const handleQuickReroute = useCallback((pkgId: string, trackingCode: string, nextHubName: string): void => {
     reroutePackage(pkgId, nextHubName);
-    const targetHub = HUBS.find((h) => h.name === nextHubName);
+    const targetHub = hubsRef.current.find((h) => h.name === nextHubName);
     if (targetHub) setSelectedId(targetHub.id);
     setFocusedPkgId(pkgId);
     setAnnouncement(`${trackingCode} desviado a ${nextHubName}`);
@@ -220,8 +211,10 @@ const Red: React.FC = () => {
     setAnnouncement(`Nuevo envío ${created.trackingCode} despachado hacia ${hub.name}`);
   }, []);
 
-  const activeRoute = highlightedHub && !highlightedHub.isCenter ? pointsAttr(routeForHub(highlightedHub)) : '';
-  const activeMid = highlightedHub && !highlightedHub.isCenter ? routeForHub(highlightedHub)[10] : undefined;
+  const activeRoute =
+    center && highlightedHub && !highlightedHub.isCenter ? pointsAttr(routeForHub(highlightedHub, center)) : '';
+  const activeMid =
+    center && highlightedHub && !highlightedHub.isCenter ? routeForHub(highlightedHub, center)[10] : undefined;
 
   return (
     <IonPage className="lt-page">
@@ -372,14 +365,16 @@ const Red: React.FC = () => {
                     </g>
 
                     {/* Rutas geodesicas */}
-                    {HUBS.filter((hub) => !hub.isCenter).map((hub) => (
-                      <polyline
-                        key={hub.id}
-                        className={`lt-red__route${highlightedHub?.id === hub.id ? ' is-selected' : ''}`}
-                        points={pointsAttr(routeForHub(hub))}
-                        pathLength={1}
-                      />
-                    ))}
+                    {hubs
+                      .filter((hub) => !hub.isCenter)
+                      .map((hub) => (
+                        <polyline
+                          key={hub.id}
+                          className={`lt-red__route${highlightedHub?.id === hub.id ? ' is-selected' : ''}`}
+                          points={center ? pointsAttr(routeForHub(hub, center)) : ''}
+                          pathLength={1}
+                        />
+                      ))}
 
                     {/* Ruta destacada con distancia y ETA */}
                     {highlightedHub && !highlightedHub.isCenter ? (
@@ -400,8 +395,8 @@ const Red: React.FC = () => {
                     ) : null}
 
                     {/* Nodos de hubs */}
-                    {HUBS.map((hub) => {
-                      const label = LABELS[hub.id];
+                    {hubs.map((hub) => {
+                      const label = hub.label;
                       const isSelected = selectedId === hub.id;
                       const isHovered = hoveredId === hub.id;
                       return (
@@ -494,7 +489,7 @@ const Red: React.FC = () => {
                   </svg>
 
                   {/* Botones HTML accesibles sobre cada hub */}
-                  {HUBS.map((hub) => {
+                  {hubs.map((hub) => {
                     const summary = summaries.find((s) => s.hub.id === hub.id);
                     const total = summary?.total ?? 0;
                     return (
@@ -628,7 +623,7 @@ const Red: React.FC = () => {
                               value={pkg.destinationHub}
                               onChange={(e) => handleQuickReroute(pkg.id, pkg.trackingCode, e.target.value)}
                             >
-                              {HUBS.map((h) => (
+                              {hubs.map((h) => (
                                 <option key={h.id} value={h.name}>
                                   {h.short} · {cityOf(h)}
                                 </option>
@@ -646,7 +641,7 @@ const Red: React.FC = () => {
                     <div>
                       <h2 className="lt-red__panel-title">Corredores activos</h2>
                       <p className="lt-red__panel-sub lt-mono">
-                        {movingCount} en ruta · {HUBS.length} hubs · {paused ? 'pausado' : `${speed}×`}
+                        {movingCount} en ruta · {hubs.length} hubs · {paused ? 'pausado' : `${speed}×`}
                       </p>
                     </div>
                   </div>

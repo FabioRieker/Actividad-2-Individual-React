@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import type { PackageStatus, WarehousePackage } from '../models/package.model';
+import type { WarehousePackage } from '../models/package.model';
+import { TEST_HUBS, TEST_PACKAGES, fakeRepository } from '../test/fixtures';
 
-import { rowToPackage } from './packageRepository';
-import type { PackageRepository } from './packageRepository';
+import { rowToHub, rowToPackage } from './packageRepository';
 import {
   addPackage,
   connectRepository,
@@ -56,28 +56,40 @@ describe('rowToPackage', () => {
   });
 });
 
-function fakeRepository(packages: readonly WarehousePackage[], failWrites = false) {
-  const writes: { id: string; status: PackageStatus }[] = [];
-  const created: WarehousePackage[] = [];
-  const hubs: { id: string; hub: string }[] = [];
-  const result = () => (failWrites ? Promise.reject(new Error('sin red')) : Promise.resolve());
-  const repo: PackageRepository = {
-    list: () => Promise.resolve(packages),
-    setStatus: (id, status) => {
-      writes.push({ id, status });
-      return result();
-    },
-    create: (pkg) => {
-      created.push(pkg);
-      return result();
-    },
-    setHub: (id, hub) => {
-      hubs.push({ id, hub });
-      return result();
-    },
+describe('rowToHub', () => {
+  const HUB_ROW = {
+    id: 'bilbao',
+    name: 'Bilbao - Zamudio',
+    iata: 'BIO',
+    lon: '-2.8600',
+    lat: '43.2800',
+    is_center: false,
+    label_dx: 0,
+    label_dy: -16,
+    label_anchor: 'middle',
+    route_bend: '-18.00',
   };
-  return { repo, writes, created, hubs };
-}
+
+  it('convierte una fila de hubs al catálogo', () => {
+    expect(rowToHub(HUB_ROW)).toEqual({
+      id: 'bilbao',
+      name: 'Bilbao - Zamudio',
+      short: 'BIO',
+      geo: [-2.86, 43.28],
+      isCenter: false,
+      label: { dx: 0, dy: -16, anchor: 'middle' },
+      routeBend: -18,
+    });
+  });
+
+  it.each([
+    ['ancla desconocida', { ...HUB_ROW, label_anchor: 'left' }],
+    ['longitud no numérica', { ...HUB_ROW, lon: 'oeste' }],
+    ['is_center no booleano', { ...HUB_ROW, is_center: 'no' }],
+  ])('descarta filas con %s', (_caso, row) => {
+    expect(rowToHub(row)).toBeNull();
+  });
+});
 
 function first(): WarehousePackage {
   const pkg = getSnapshot()[0];
@@ -95,16 +107,17 @@ describe('packageStore conectado a un repositorio', () => {
   it('carga los paquetes remotos y marca el origen como remoto', async () => {
     const remote = [rowToPackage(ROW)].filter((p): p is WarehousePackage => p !== null);
     const { repo } = fakeRepository(remote);
-    expect(getDataSourceSnapshot()).toBe('local');
+    expect(getDataSourceSnapshot()).toBe('none');
     await connectRepository(repo);
     expect(getSnapshot()).toEqual(remote);
     expect(getDataSourceSnapshot()).toBe('remote');
   });
 
-  it('conserva los datos locales si la carga falla', async () => {
+  it('si la carga falla la lista sigue vacía y el origen pasa a error', async () => {
     const before = getSnapshot();
     await connectRepository({
       list: () => Promise.reject(new Error('caída')),
+      listHubs: () => Promise.resolve(TEST_HUBS),
       setStatus: () => Promise.resolve(),
       create: () => Promise.resolve(),
       setHub: () => Promise.resolve(),
@@ -114,7 +127,7 @@ describe('packageStore conectado a un repositorio', () => {
   });
 
   it('guarda cada cambio y cada deshacer en el repositorio', async () => {
-    const { repo, writes } = fakeRepository(getSnapshot());
+    const { repo, writes } = fakeRepository(TEST_PACKAGES);
     await connectRepository(repo);
     const target = first();
     updateStatus(target.id, 'REJECTED');
@@ -126,7 +139,7 @@ describe('packageStore conectado a un repositorio', () => {
   });
 
   it('revierte el cambio optimista si la escritura falla', async () => {
-    const { repo } = fakeRepository(getSnapshot(), true);
+    const { repo } = fakeRepository(TEST_PACKAGES, true);
     await connectRepository(repo);
     const target = first();
     updateStatus(target.id, 'REJECTED');
@@ -138,7 +151,7 @@ describe('packageStore conectado a un repositorio', () => {
   });
 
   it('guarda las altas continuando la serie de códigos cargada', async () => {
-    const { repo, created } = fakeRepository(getSnapshot());
+    const { repo, created } = fakeRepository(TEST_PACKAGES);
     await connectRepository(repo);
     const pkg = addPackage({ destinationHub: ' Bilbao - Zamudio ', weightKg: 3.456, priority: 'LOW' });
     expect(pkg.trackingCode).toBe('LTK-0009-ES');
@@ -148,7 +161,7 @@ describe('packageStore conectado a un repositorio', () => {
   });
 
   it('retira el alta si la base de datos la rechaza', async () => {
-    const { repo } = fakeRepository(getSnapshot(), true);
+    const { repo } = fakeRepository(TEST_PACKAGES, true);
     await connectRepository(repo);
     const pkg = addPackage({ destinationHub: 'Madrid - Coslada', weightKg: 1, priority: 'STANDARD' });
     expect(getSnapshot()[0]).toBe(pkg);
@@ -157,14 +170,14 @@ describe('packageStore conectado a un repositorio', () => {
   });
 
   it('guarda el desvío de hub y lo revierte si falla', async () => {
-    const ok = fakeRepository(getSnapshot());
+    const ok = fakeRepository(TEST_PACKAGES);
     await connectRepository(ok.repo);
     const target = first();
     reroutePackage(target.id, 'Zaragoza - Plaza');
     expect(ok.hubs).toEqual([{ id: target.id, hub: 'Zaragoza - Plaza' }]);
 
     resetStore();
-    const ko = fakeRepository(getSnapshot(), true);
+    const ko = fakeRepository(TEST_PACKAGES, true);
     await connectRepository(ko.repo);
     const original = first().destinationHub;
     reroutePackage(first().id, 'Zaragoza - Plaza');
@@ -173,7 +186,7 @@ describe('packageStore conectado a un repositorio', () => {
   });
 
   it('resetShift recarga desde la base de datos y vacía notas e historial', async () => {
-    const { repo } = fakeRepository(getSnapshot());
+    const { repo } = fakeRepository(TEST_PACKAGES);
     await connectRepository(repo);
     const target = first();
     updateStatus(target.id, 'REJECTED');

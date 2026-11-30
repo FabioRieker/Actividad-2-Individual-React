@@ -1,6 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { loadTestData } from '../test/fixtures';
+
 import {
   getActivitySnapshot,
   getSnapshot,
@@ -16,8 +18,8 @@ const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 const TRACKING = /^LTK-\d{4}-ES$/;
 
 describe('packageStore', () => {
-  beforeEach(() => {
-    resetStore();
+  beforeEach(async () => {
+    await loadTestData();
   });
 
   it('contiene 8 paquetes con UUID v4 y código LTK-XXXX-ES únicos', () => {
@@ -90,8 +92,8 @@ describe('packageStore', () => {
 });
 
 describe('usePackages', () => {
-  beforeEach(() => {
-    resetStore();
+  beforeEach(async () => {
+    await loadTestData();
   });
 
   it('devuelve los paquetes y se re-renderiza al actualizar el estado', () => {
@@ -111,13 +113,13 @@ describe('usePackages', () => {
 });
 
 describe('historial de actividad', () => {
-  beforeEach(() => {
-    resetStore();
+  beforeEach(async () => {
+    await loadTestData();
   });
 
   const first = (): { id: string; trackingCode: string } => {
     const pkg = getSnapshot()[0];
-    if (!pkg) throw new Error('mock vacío');
+    if (!pkg) throw new Error('store vacío');
     return pkg;
   };
 
@@ -172,11 +174,11 @@ describe('historial de actividad', () => {
     unsubscribe();
   });
 
-  it('resetStore limpia también el historial', () => {
+  it('resetStore vacía paquetes e historial: sin base de datos no hay datos', () => {
     updateStatus(first().id, 'REJECTED');
     resetStore();
     expect(getActivitySnapshot()).toHaveLength(0);
-    expect(getSnapshot()[0]?.status).toBe('IN_TRANSIT');
+    expect(getSnapshot()).toHaveLength(0);
   });
 
   it('useActivity se actualiza con cada cambio y con undoLast', () => {

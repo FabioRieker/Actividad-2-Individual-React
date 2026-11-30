@@ -1,9 +1,9 @@
 import type { PackageStatus, WarehousePackage } from '../models/package.model';
 
-import { CENTER_HUB, HUBS, haversineKm, hubByName, projectGeo } from './hubs';
+import { centerHub, haversineKm, hubByName, projectGeo } from './hubs';
 import type { HubDef, LonLat, Point } from './hubs';
 
-export { CENTER_HUB, HUBS, haversineKm, hubByName, projectGeo };
+export { centerHub, haversineKm, hubByName, projectGeo };
 export type { HubDef, LonLat, Point };
 
 export const VIEWBOX = { x: 0, y: 0, width: 760, height: 530 } as const;
@@ -298,17 +298,6 @@ export const GRATICULE_LATS: readonly { readonly label: string; readonly y: numb
   }),
 );
 
-/** Curvatura lateral sutil para separar visualmente corredores proximos (p. ej. Zaragoza y Barcelona). */
-const ROUTE_BEND: Record<string, number> = {
-  barcelona: 24,
-  zaragoza: -16,
-  valencia: 16,
-  bilbao: -18,
-  coruna: -22,
-  sevilla: -20,
-  malaga: 18,
-};
-
 /** Ruta curva geodesica suave (Bezier cuadratica muestreada) entre dos puntos. */
 export function routeBetween(from: Point, to: Point, bend = 0, steps = 20): readonly Point[] {
   const dx = to.x - from.x;
@@ -330,9 +319,10 @@ export function routeBetween(from: Point, to: Point, bend = 0, steps = 20): read
   return pts;
 }
 
-export function routeForHub(hub: HubDef): readonly Point[] {
-  if (hub.isCenter) return [CENTER_HUB.point, hub.point];
-  return routeBetween(CENTER_HUB.point, hub.point, ROUTE_BEND[hub.id] ?? 0);
+/** Ruta desde el hub central hasta `hub`, con la curvatura definida en la base de datos. */
+export function routeForHub(hub: HubDef, center: HubDef): readonly Point[] {
+  if (hub.isCenter) return [center.point, hub.point];
+  return routeBetween(center.point, hub.point, hub.routeBend);
 }
 
 function segmentLength(a: Point, b: Point): number {
@@ -405,13 +395,19 @@ export interface PackageMarker {
 }
 
 /** Calcula la posicion de cada paquete en el instante dado. Funcion pura. */
-export function simulate(packages: readonly WarehousePackage[], timeMs: number): readonly PackageMarker[] {
+export function simulate(
+  packages: readonly WarehousePackage[],
+  hubs: readonly HubDef[],
+  timeMs: number,
+): readonly PackageMarker[] {
+  const center = centerHub(hubs);
+  if (!center) return [];
   const slots = new Map<string, number>();
   const markers: PackageMarker[] = [];
   for (const pkg of packages) {
-    const hub = hubByName(pkg.destinationHub);
+    const hub = hubByName(hubs, pkg.destinationHub);
     if (!hub) continue;
-    const key = `${pkg.status === 'REJECTED' ? CENTER_HUB.id : hub.id}:${pkg.status}`;
+    const key = `${pkg.status === 'REJECTED' ? center.id : hub.id}:${pkg.status}`;
     const slot = slots.get(key) ?? 0;
     slots.set(key, slot + 1);
     if (pkg.status === 'IN_TRANSIT' && hub.isCenter) {
@@ -428,7 +424,7 @@ export function simulate(packages: readonly WarehousePackage[], timeMs: number):
       continue;
     }
     if (pkg.status === 'IN_TRANSIT') {
-      const route = routeForHub(hub);
+      const route = routeForHub(hub, center);
       const progress = transitProgress(pkg.id, timeMs);
       markers.push({
         id: pkg.id,
@@ -441,7 +437,7 @@ export function simulate(packages: readonly WarehousePackage[], timeMs: number):
       });
       continue;
     }
-    const base = pkg.status === 'REJECTED' ? CENTER_HUB : hub;
+    const base = pkg.status === 'REJECTED' ? center : hub;
     const drop = base.isCenter ? 24 : 18;
     const offsetX = base.isCenter ? 14 : -10;
     const point: Point = { x: base.point.x + offsetX + slot * 10, y: base.point.y + drop };
@@ -466,8 +462,8 @@ export interface HubSummary {
   readonly total: number;
 }
 
-export function summarizeHubs(packages: readonly WarehousePackage[]): readonly HubSummary[] {
-  return HUBS.map((hub) => {
+export function summarizeHubs(packages: readonly WarehousePackage[], hubs: readonly HubDef[]): readonly HubSummary[] {
+  return hubs.map((hub) => {
     const own = packages.filter((p) => p.destinationHub === hub.name);
     const count = (status: PackageStatus): number => own.filter((p) => p.status === status).length;
     return {

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { resetStore } from '../services/packageStore';
+import { loadTestData } from '../test/fixtures';
 
 import Home from './Home';
 
@@ -12,7 +13,9 @@ function liveRegion(): HTMLElement {
 }
 
 describe('Home accesibilidad', () => {
-  beforeEach(() => resetStore());
+  beforeEach(async () => {
+    await loadTestData();
+  });
   afterEach(() => {
     vi.restoreAllMocks();
     resetStore();

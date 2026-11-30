@@ -25,8 +25,8 @@ import { useDebouncedSearchTerm } from '../hooks/useDebouncedSearchTerm';
 import { useFocusHeading } from '../hooks/useFocusHeading';
 import { usePageEnter } from '../hooks/usePageEnter';
 import type { PackagePriority, PackageStatus, PriorityFilter, StatusChangeEvent } from '../models/package.model';
-import { HUBS } from '../services/hubs';
-import { addPackage, undoLast, updateStatus, usePackages } from '../services/packageStore';
+import { addPackage, undoLast, updateStatus, useDataSource, useHubs, usePackages } from '../services/packageStore';
+import type { DataSource } from '../services/packageStore';
 import './Home.css';
 
 type StatusFilter = 'ALL' | PackageStatus;
@@ -64,6 +64,20 @@ const STATUS_ANNOUNCEMENT: Record<PackageStatus, string> = {
 
 const SEARCH_LABEL = 'Buscar código o destino';
 
+/** Mensaje de la lista vacía según el estado de la conexión con la base de datos. */
+const EMPTY_SOURCE: Record<DataSource, { readonly title: string; readonly text: string }> = {
+  none: {
+    title: 'Sin base de datos',
+    text: 'La aplicación no tiene configurada la conexión con Supabase, así que no hay paquetes que mostrar.',
+  },
+  loading: { title: 'Cargando paquetes…', text: 'Leyendo el turno desde la base de datos de Supabase.' },
+  remote: { title: 'Sin paquetes en el turno', text: 'La base de datos no tiene paquetes registrados todavía.' },
+  error: {
+    title: 'Sin conexión con la base de datos',
+    text: 'No se han podido cargar los paquetes desde Supabase. Comprueba la conexión y recarga la página.',
+  },
+};
+
 function runWithViewTransition(update: () => void): void {
   const reduceMotion =
     typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -96,6 +110,8 @@ const Home: React.FC = () => {
   const headingRef = useFocusHeading();
   const mainRef = usePageEnter<HTMLElement>();
   const packages = usePackages();
+  const hubs = useHubs();
+  const dataSource = useDataSource();
   const [query, setQuery] = useState('');
   const [term, setSearchInput] = useDebouncedSearchTerm();
   const [priority, setPriority] = useState<PriorityFilter>('ALL');
@@ -105,7 +121,9 @@ const Home: React.FC = () => {
   const [lastAction, setLastAction] = useState<string | null>(null);
 
   // Estado del formulario de alta de paquete (<dialog>)
-  const [newHub, setNewHub] = useState<string>(HUBS[1]?.name ?? 'Barcelona - El Prat');
+  const [newHubChoice, setNewHub] = useState('');
+  // Hasta que el operario elija, se propone el primer hub que no es el central
+  const newHub = newHubChoice || (hubs.find((h) => !h.isCenter) ?? hubs[0])?.name || '';
   const [newWeight, setNewWeight] = useState('5.5');
   const [newPriority, setNewPriority] = useState<PackagePriority>('STANDARD');
 
@@ -201,7 +219,7 @@ const Home: React.FC = () => {
   const handleCreateSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const parsedWeight = Number.parseFloat(newWeight.replace(',', '.'));
-    if (Number.isNaN(parsedWeight) || parsedWeight <= 0) return;
+    if (Number.isNaN(parsedWeight) || parsedWeight <= 0 || !newHub) return;
     const created = addPackage({
       destinationHub: newHub,
       weightKg: parsedWeight,
@@ -372,7 +390,12 @@ const Home: React.FC = () => {
             </div>
           )}
 
-          {visible.length === 0 ? (
+          {packages.length === 0 ? (
+            <div className="lt-empty" role="status">
+              <h2 className="lt-empty__title">{EMPTY_SOURCE[dataSource].title}</h2>
+              <p className="lt-empty__text">{EMPTY_SOURCE[dataSource].text}</p>
+            </div>
+          ) : visible.length === 0 ? (
             <div className="lt-empty">
               <h2 className="lt-empty__title">Sin paquetes</h2>
               <p className="lt-empty__text">
@@ -425,7 +448,7 @@ const Home: React.FC = () => {
           <label className="lt-field">
             <span className="lt-field__label">Hub de destino</span>
             <select className="lt-field__input" value={newHub} onChange={(e) => setNewHub(e.target.value)}>
-              {HUBS.map((hub) => (
+              {hubs.map((hub) => (
                 <option key={hub.id} value={hub.name}>
                   {hub.short} · {hub.name}
                 </option>

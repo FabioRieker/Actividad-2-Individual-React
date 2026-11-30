@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import App from '../App';
-import { getSnapshot, resetStore, updateStatus } from '../services/packageStore';
+import { getSnapshot, updateStatus } from '../services/packageStore';
+import { loadTestData } from '../test/fixtures';
 
 function go(path: string): void {
   window.history.pushState({}, '', path);
@@ -21,8 +22,8 @@ function mockReducedMotion(matches: boolean): void {
   }));
 }
 
-beforeEach(() => {
-  resetStore();
+beforeEach(async () => {
+  await loadTestData();
   window.localStorage.clear();
   document.documentElement.removeAttribute('data-theme');
 });
