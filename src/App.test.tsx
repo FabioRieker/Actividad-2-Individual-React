@@ -1,8 +1,13 @@
 import { render, screen } from '@testing-library/react';
-import { expect, test } from 'vitest';
+import { beforeEach, expect, test } from 'vitest';
 
 import App from './App';
 import { getSnapshot } from './services/packageStore';
+import { loadTestData } from './test/fixtures';
+
+beforeEach(async () => {
+  await loadTestData();
+});
 
 test('muestra el título y el recuento de paquetes', () => {
   render(<App />);

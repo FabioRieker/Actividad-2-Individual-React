@@ -1,4 +1,7 @@
-/** Hubs logísticos de la red y utilidades geográficas ligeras (sin contornos del mapa). */
+/**
+ * Tipos de los hubs logísticos y utilidades geográficas ligeras.
+ * El catálogo de hubs vive en Supabase (tabla `hubs`); aquí no hay datos.
+ */
 
 /** Punto en las coordenadas del mapa (unidades del viewBox). */
 export interface Point {
@@ -9,6 +12,13 @@ export interface Point {
 /** Coordenada geografica decimal (longitud este positiva, latitud norte positiva). */
 export type LonLat = readonly [lon: number, lat: number];
 
+/** Colocación del rótulo del hub en el mapa, relativa a su punto. */
+export interface LabelPlacement {
+  readonly dx: number;
+  readonly dy: number;
+  readonly anchor: 'start' | 'middle' | 'end';
+}
+
 export interface HubDef {
   readonly id: string;
   /** Texto exacto de destinationHub en los datos. */
@@ -17,9 +27,23 @@ export interface HubDef {
   readonly short: string;
   readonly geo: LonLat;
   readonly point: Point;
-  /** Distancia aproximada en linea recta desde el centro de Madrid (km). */
+  /** Distancia aproximada en linea recta desde el hub central (km). */
   readonly distanceKm: number;
   readonly isCenter: boolean;
+  readonly label: LabelPlacement;
+  /** Curvatura lateral de la ruta desde el centro (separa corredores próximos). */
+  readonly routeBend: number;
+}
+
+/** Fila de la tabla `hubs` ya validada, antes de calcular su posición en el mapa. */
+export interface HubRecord {
+  readonly id: string;
+  readonly name: string;
+  readonly short: string;
+  readonly geo: LonLat;
+  readonly isCenter: boolean;
+  readonly label: LabelPlacement;
+  readonly routeBend: number;
 }
 
 /** Proyeccion equirectangular compensada a 40°N para la Peninsula Iberica y Baleares. */
@@ -38,33 +62,28 @@ export function haversineKm([lon1, lat1]: LonLat, [lon2, lat2]: LonLat): number 
   return Math.round(6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
-export const MADRID_GEO: LonLat = [-3.56, 40.42];
-
-function makeHub(id: string, name: string, short: string, geo: LonLat, isCenter = false): HubDef {
-  return {
-    id,
-    name,
-    short,
-    geo,
-    point: projectGeo(geo),
-    distanceKm: isCenter ? 0 : haversineKm(MADRID_GEO, geo),
-    isCenter,
-  };
+/**
+ * Completa los hubs con su punto proyectado y la distancia al hub central.
+ * Devuelve el catálogo congelado; sin hub central las distancias quedan a 0.
+ */
+export function buildHubs(records: readonly HubRecord[]): readonly HubDef[] {
+  const center = records.find((r) => r.isCenter);
+  return Object.freeze(
+    records.map((r) =>
+      Object.freeze({
+        ...r,
+        point: projectGeo(r.geo),
+        distanceKm: center && !r.isCenter ? haversineKm(center.geo, r.geo) : 0,
+      }),
+    ),
+  );
 }
 
-export const CENTER_HUB: HubDef = makeHub('madrid', 'Madrid - Coslada', 'MAD', MADRID_GEO, true);
+/** Hub central (origen de las rutas) del catálogo, si existe. */
+export function centerHub(hubs: readonly HubDef[]): HubDef | undefined {
+  return hubs.find((hub) => hub.isCenter);
+}
 
-export const HUBS: readonly HubDef[] = [
-  CENTER_HUB,
-  makeHub('barcelona', 'Barcelona - El Prat', 'BCN', [2.08, 41.3]),
-  makeHub('valencia', 'Valencia - Silla', 'VLC', [-0.41, 39.36]),
-  makeHub('sevilla', 'Sevilla - La Rinconada', 'SVQ', [-5.98, 37.49]),
-  makeHub('bilbao', 'Bilbao - Zamudio', 'BIO', [-2.86, 43.28]),
-  makeHub('zaragoza', 'Zaragoza - Plaza', 'ZAZ', [-0.99, 41.63]),
-  makeHub('malaga', 'Málaga - Guadalhorce', 'AGP', [-4.48, 36.68]),
-  makeHub('coruna', 'A Coruña - Sabón', 'LCG', [-8.49, 43.32]),
-];
-
-export function hubByName(name: string): HubDef | undefined {
-  return HUBS.find((hub) => hub.name === name);
+export function hubByName(hubs: readonly HubDef[], name: string): HubDef | undefined {
+  return hubs.find((hub) => hub.name === name);
 }

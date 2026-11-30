@@ -27,10 +27,10 @@ const THEME_OPTIONS: readonly { readonly value: ThemePreference; readonly label:
 ];
 
 const DATA_SOURCE_LABEL: Record<DataSource, string> = {
-  local: 'Datos locales de demostración',
+  none: 'Sin base de datos configurada',
   loading: 'Conectando con Supabase…',
   remote: 'Supabase (PostgreSQL)',
-  error: 'Sin conexión con Supabase: datos locales',
+  error: 'Sin conexión con Supabase',
 };
 
 const Settings: React.FC = () => {
@@ -59,7 +59,7 @@ const Settings: React.FC = () => {
       setFeedback(
         remote
           ? 'Turno restablecido: historial y notas vaciados, paquetes recargados desde Supabase.'
-          : 'Turno restablecido al lote inicial de 8 paquetes.',
+          : 'Turno restablecido: historial y notas vaciados.',
       );
     });
   };

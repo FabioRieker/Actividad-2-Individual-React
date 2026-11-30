@@ -2,9 +2,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { PackagePriority, PackageStatus, WarehousePackage } from '../models/package.model';
 
+import type { HubRecord, LabelPlacement, LonLat } from './hubs';
+
 /** Contrato de persistencia de paquetes: el store no sabe qué base de datos hay detrás. */
 export interface PackageRepository {
   list(): Promise<readonly WarehousePackage[]>;
+  listHubs(): Promise<readonly HubRecord[]>;
   setStatus(id: string, status: PackageStatus): Promise<void>;
   create(pkg: WarehousePackage): Promise<void>;
   setHub(id: string, destinationHub: string): Promise<void>;
@@ -68,6 +71,49 @@ export function rowToPackage(row: unknown): WarehousePackage | null {
   });
 }
 
+const ANCHORS: readonly LabelPlacement['anchor'][] = ['start', 'middle', 'end'];
+
+function isAnchor(value: unknown): value is LabelPlacement['anchor'] {
+  return ANCHORS.some((a) => a === value);
+}
+
+/** Convierte una fila de la tabla `hubs` al catálogo de la app; null si algún campo no es válido. */
+export function rowToHub(row: unknown): HubRecord | null {
+  if (!isRecord(row)) return null;
+  const { id, name, iata, lon, lat, is_center, label_dx, label_dy, label_anchor, route_bend } = row;
+  const lonN = toNumber(lon);
+  const latN = toNumber(lat);
+  const dx = toNumber(label_dx);
+  const dy = toNumber(label_dy);
+  const bend = toNumber(route_bend);
+  if (
+    typeof id !== 'string' ||
+    typeof name !== 'string' ||
+    typeof iata !== 'string' ||
+    typeof is_center !== 'boolean' ||
+    !isAnchor(label_anchor) ||
+    lonN === null ||
+    latN === null ||
+    dx === null ||
+    dy === null ||
+    bend === null
+  ) {
+    return null;
+  }
+  const geo: LonLat = Object.freeze([lonN, latN]);
+  return Object.freeze({
+    id,
+    name,
+    short: iata,
+    geo,
+    isCenter: is_center,
+    label: Object.freeze({ dx, dy, anchor: label_anchor }),
+    routeBend: bend,
+  });
+}
+
+const HUB_COLUMNS = 'id, name, iata, lon, lat, is_center, label_dx, label_dy, label_anchor, route_bend';
+
 const COLUMNS = 'id, tracking_code, destination_hub, weight_kg, priority, status, timestamp';
 
 /**
@@ -81,6 +127,16 @@ export function createSupabaseRepository(client: SupabaseClient): PackageReposit
       if (error) throw new Error(`Supabase: ${error.message}`);
       const rows: readonly unknown[] = data ?? [];
       return Object.freeze(rows.map(rowToPackage).filter((p): p is WarehousePackage => p !== null));
+    },
+    async listHubs() {
+      const { data, error } = await client
+        .from('hubs')
+        .select(HUB_COLUMNS)
+        .order('is_center', { ascending: false })
+        .order('name');
+      if (error) throw new Error(`Supabase: ${error.message}`);
+      const rows: readonly unknown[] = data ?? [];
+      return Object.freeze(rows.map(rowToHub).filter((h): h is HubRecord => h !== null));
     },
     async setStatus(id, status) {
       const { error } = await client.from('packages').update({ status }).eq('id', id);

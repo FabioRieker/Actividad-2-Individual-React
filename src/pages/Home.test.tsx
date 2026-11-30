@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { resetStore } from '../services/packageStore';
+import { loadTestData } from '../test/fixtures';
 
 import Home from './Home';
 
@@ -35,9 +35,9 @@ function selectPriority(value: string): void {
 }
 
 describe('Home', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.useFakeTimers();
-    resetStore();
+    await loadTestData();
   });
 
   afterEach(() => {
@@ -136,7 +136,9 @@ describe('Home', () => {
 });
 
 describe('Home estructura de lista', () => {
-  beforeEach(() => resetStore());
+  beforeEach(async () => {
+    await loadTestData();
+  });
 
   test('cada elemento de la lista tiene un único rol listitem sin anidar', () => {
     const { container } = render(<Home />);
