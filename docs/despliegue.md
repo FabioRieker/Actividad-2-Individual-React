@@ -4,13 +4,13 @@ Estado: **preparado** (no desplegado en Vercel ni en AWS real). La app es Ionic 
 
 ## Arquitectura
 
-| Pieza                                                               | Qué hace                                                                                                             | Puerto       |
-| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------ |
-| `Dockerfile` + `nginx.conf` + `docker-compose.yml` (servicio `web`) | Compila y sirve la app con nginx (fallback SPA)                                                                      | 8080         |
-| `aws-emulator` (emulador oficial de AWS, binario nativo)            | Emula S3, DynamoDB y STS en local, sin cuenta ni Docker                                                              | 9297 (HTTPS) |
-| `scripts/deploy-aws-emulator.sh`                                    | Crea el bucket `logitrack-web`, sube `dist/`, crea la tabla `packages` y la siembra desde `infra/seed/packages.json` | -            |
-| `vercel.json`                                                       | Salida `dist`, rewrite SPA, cabeceras y caché                                                                        | -            |
-| Supabase (PostgreSQL gestionado, `eu-west-3`)                       | Base de datos de los paquetes: la app lee la lista y guarda cada cambio de estado                                    | 443 (HTTPS)  |
+| Pieza                                                               | Qué hace                                                                                          | Puerto       |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------ |
+| `Dockerfile` + `nginx.conf` + `docker-compose.yml` (servicio `web`) | Compila y sirve la app con nginx (fallback SPA)                                                   | 8080         |
+| `aws-emulator` (emulador oficial de AWS, binario nativo)            | Emula S3 y STS en local, sin cuenta ni Docker                                                     | 9297 (HTTPS) |
+| `scripts/deploy-aws-emulator.sh`                                    | Crea el bucket `logitrack-web`, sube `dist/` y comprueba `index.html` y el total de objetos en S3 | -            |
+| `vercel.json`                                                       | Salida `dist`, rewrite SPA, cabeceras y caché                                                     | -            |
+| Supabase (PostgreSQL gestionado, `eu-west-3`)                       | Base de datos de los paquetes: la app lee la lista y guarda cada cambio de estado                 | 443 (HTTPS)  |
 
 El emulador guarda todo en memoria: al pararlo se pierde el estado y hay que volver a ejecutar el script.
 
@@ -54,10 +54,10 @@ Equivalen a los pasos manuales:
 2. Emulador: en otra terminal `aws-emulator -t off` (`-t off` desactiva la telemetría).
 3. Despliegue en el emulador: `npm run build && bash scripts/deploy-aws-emulator.sh`. Es idempotente.
 4. Comprobación manual (tras exportar las variables que fija el script):
-   `aws s3 ls`, `aws dynamodb scan --table-name packages --select COUNT` (esperado: 8).
+   `aws s3 ls`, `aws s3 ls s3://logitrack-web --recursive --summarize` y `aws s3api head-object --bucket logitrack-web --key index.html`.
 5. Health: `curl --cacert ~/.aws/emulator/9297/ca.pem https://127.0.0.1:9297/__admin/health`.
 
-Variables opcionales del script: `EMULATOR_PORT`, `EMULATOR_DIR`, `BUCKET`, `DIST_DIR`, `SEED_FILE`.
+Variables opcionales del script: `EMULATOR_PORT`, `EMULATOR_DIR`, `BUCKET`, `DIST_DIR`.
 Usar siempre `127.0.0.1` y no `localhost` con S3.
 
 ## Soporte de servicios (confirmado)
@@ -71,10 +71,8 @@ Fuentes de la investigación y resultado, con la versión 1.0.628 (2026-11-26):
 | S3 `PutObject` / `GetObject` / `ListObjectsV2` (y `s3 sync`) | Sí                          | Ejecutado (`s3 sync`, `s3 cp`, `s3 ls`); 335 / 242 / 317 tests de fidelidad                                                                                                                            |
 | S3 `PutBucketWebsite` / `GetBucketWebsite`                   | Sí, solo como configuración | Ejecutado: se guarda y se lee. Servir el sitio no queda verificado: la petición anónima a `https://127.0.0.1:9297/` con cabecera `Host: logitrack-web.s3-website.us-east-1.amazonaws.com` devuelve 403 |
 | S3 `PutBucketPolicy` público                                 | No (bloqueado)              | Ejecutado: `AccessDenied` por Block Public Access, igual que AWS real                                                                                                                                  |
-| DynamoDB `CreateTable` / `DescribeTable`                     | Sí                          | Ejecutado; 1132 tests de fidelidad                                                                                                                                                                     |
-| DynamoDB `BatchWriteItem`                                    | Sí                          | Ejecutado (8 elementos); 75 tests                                                                                                                                                                      |
-| DynamoDB `PutItem`                                           | Sí                          | 824 tests de fidelidad (no ejecutado directamente)                                                                                                                                                     |
-| DynamoDB `Scan` (`--select COUNT`)                           | Sí                          | Ejecutado: Count 8; 177 tests                                                                                                                                                                          |
+
+Nota: se eliminó la tabla de prueba en DynamoDB y su semilla `infra/seed/packages.json` porque todos los datos reales de la aplicación viven exclusivamente en Supabase (PostgreSQL), sin semillas mockup en el despliegue.
 
 Limitaciones reales:
 
@@ -162,7 +160,7 @@ Definidas en `vercel.json` y `nginx/security-headers.conf` (mantener sincronizad
 `.github/workflows/docker.yml` (`permissions: contents: read`, `concurrency`, `timeout-minutes`):
 
 - `docker`: construye la imagen, la sirve con nginx y comprueba respuesta, cabecera `nosniff` y fallback SPA.
-- `aws-emulator-smoke`: descarga el `.deb`, registra su sha256 (el proveedor no publica uno oficial), lo instala con `sudo apt-get`, arranca el emulador en segundo plano, espera el health, y construye el `dist/` real (`npm ci` y `npm run build`), ejecuta dos veces el script y comprueba Count 8. Sube el log del emulador como artefacto `aws-emulator-logs`.
+- `aws-emulator-smoke`: descarga el `.deb`, registra su sha256 (el proveedor no publica uno oficial), lo instala con `sudo apt-get`, arranca el emulador en segundo plano, espera el health, construye el `dist/` real (`npm ci` y `npm run build`), ejecuta dos veces el script y comprueba que `index.html` y todos los archivos de `dist/` están presentes en S3. Sube el log del emulador como artefacto `aws-emulator-logs`.
 
 ## Despliegue continuo (CD)
 
