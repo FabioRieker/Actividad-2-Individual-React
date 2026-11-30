@@ -35,6 +35,25 @@ describe.skipIf(client === null)('Supabase real (solo lectura)', () => {
     }
   });
 
+  it('el historial y las notas guardados son válidos y apuntan a paquetes existentes', async () => {
+    if (!client) return;
+    const repo = createSupabaseRepository(client);
+    const [packages, activity, notes] = await Promise.all([repo.list(), repo.listActivity(), repo.listNotes()]);
+    const ids = new Set(packages.map((p) => p.id));
+    expect(activity.every((a) => ids.has(a.packageId) && a.from !== a.to)).toBe(true);
+    expect(notes.every((n) => ids.has(n.packageId) && n.text.trim().length > 0)).toBe(true);
+  });
+
+  it('el estado no se puede cambiar directamente: solo a través del historial', async () => {
+    if (!client) return;
+    // Filtro imposible: aunque el permiso existiera, no tocaría ninguna fila real
+    const { error } = await client
+      .from('packages')
+      .update({ status: 'INSPECTED' })
+      .eq('id', '00000000-0000-4000-8000-000000000000');
+    expect(error?.code).toBe('42501');
+  });
+
   it('las políticas RLS impiden borrar paquetes con la clave pública', async () => {
     if (!client) return;
     // Filtro imposible: aunque RLS fallara, no borraría ninguna fila real

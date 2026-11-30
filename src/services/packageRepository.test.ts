@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { WarehousePackage } from '../models/package.model';
 import { TEST_HUBS, TEST_PACKAGES, fakeRepository } from '../test/fixtures';
 
-import { rowToHub, rowToPackage } from './packageRepository';
+import { rowToActivity, rowToHub, rowToNote, rowToPackage } from './packageRepository';
 import {
   addPackage,
   connectRepository,
@@ -53,6 +53,28 @@ describe('rowToPackage', () => {
     ['no es objeto', 'fila'],
   ])('descarta filas con %s', (_caso, row) => {
     expect(rowToPackage(row)).toBeNull();
+  });
+});
+
+describe('rowToActivity y rowToNote', () => {
+  it('convierten filas válidas y descartan las inválidas', () => {
+    const at = '2026-11-30T10:00:00+00:00';
+    expect(rowToActivity({ id: 'a', package_id: 'p', from_status: 'IN_TRANSIT', to_status: 'INSPECTED', at })).toEqual({
+      id: 'a',
+      packageId: 'p',
+      from: 'IN_TRANSIT',
+      to: 'INSPECTED',
+      at: new Date(at),
+    });
+    expect(rowToActivity({ id: 'a', package_id: 'p', from_status: 'LOST', to_status: 'INSPECTED', at })).toBeNull();
+    expect(rowToNote({ id: 'n', package_id: 'p', text: 'Ok', at })).toEqual({
+      id: 'n',
+      packageId: 'p',
+      text: 'Ok',
+      at: new Date(at),
+    });
+    expect(rowToNote({ id: 'n', package_id: 'p', text: 3, at })).toBeNull();
+    expect(rowToNote({ id: 'n', package_id: 'p', text: 'Ok', at: 'ayer' })).toBeNull();
   });
 });
 
@@ -118,7 +140,11 @@ describe('packageStore conectado a un repositorio', () => {
     await connectRepository({
       list: () => Promise.reject(new Error('caída')),
       listHubs: () => Promise.resolve(TEST_HUBS),
-      setStatus: () => Promise.resolve(),
+      listActivity: () => Promise.resolve([]),
+      listNotes: () => Promise.resolve([]),
+      recordStatusChange: () => Promise.resolve(),
+      undoStatusChange: () => Promise.resolve(),
+      addNote: () => Promise.resolve(),
       create: () => Promise.resolve(),
       setHub: () => Promise.resolve(),
     });
@@ -126,20 +152,50 @@ describe('packageStore conectado a un repositorio', () => {
     expect(getDataSourceSnapshot()).toBe('error');
   });
 
-  it('guarda cada cambio y cada deshacer en el repositorio', async () => {
-    const { repo, writes } = fakeRepository(TEST_PACKAGES);
+  it('registra cada cambio en el historial remoto y deshace borrando ese registro', async () => {
+    const { repo, recorded, undone } = fakeRepository(TEST_PACKAGES);
     await connectRepository(repo);
     const target = first();
     updateStatus(target.id, 'REJECTED');
-    undoLast();
-    expect(writes).toEqual([
-      { id: target.id, status: 'REJECTED' },
-      { id: target.id, status: target.status },
-    ]);
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]).toMatchObject({ packageId: target.id, from: target.status, to: 'REJECTED' });
+    const undoneEntry = undoLast();
+    expect(undone).toEqual([undoneEntry?.id]);
+    expect(undoneEntry?.id).toBe(recorded[0]?.id);
+  });
+
+  it('carga el historial y las notas guardados al conectar', async () => {
+    const target = TEST_PACKAGES[0];
+    if (!target) throw new Error('sin datos de prueba');
+    const activity = [
+      { id: 'a1', packageId: target.id, from: 'IN_TRANSIT' as const, to: 'INSPECTED' as const, at: new Date() },
+      { id: 'a2', packageId: 'paquete-borrado', from: 'IN_TRANSIT' as const, to: 'REJECTED' as const, at: new Date() },
+    ];
+    const notes = [{ id: 'n1', packageId: target.id, text: 'Precinto intacto', at: new Date() }];
+    const { repo } = fakeRepository(TEST_PACKAGES, { activity, notes });
+    await connectRepository(repo);
+    expect(getActivitySnapshot()).toEqual([{ ...activity[0], trackingCode: target.trackingCode }]);
+    expect(getNotesSnapshot()).toEqual(notes);
+  });
+
+  it('guarda las notas y las retira si la base de datos las rechaza', async () => {
+    const ok = fakeRepository(TEST_PACKAGES);
+    await connectRepository(ok.repo);
+    addNote(first().id, '  Caja golpeada  ');
+    expect(ok.notesAdded).toHaveLength(1);
+    expect(ok.notesAdded[0]?.text).toBe('Caja golpeada');
+
+    resetStore();
+    const ko = fakeRepository(TEST_PACKAGES, { failWrites: true });
+    await connectRepository(ko.repo);
+    addNote(first().id, 'Sin red');
+    expect(getNotesSnapshot()).toHaveLength(1);
+    await flush();
+    expect(getNotesSnapshot()).toHaveLength(0);
   });
 
   it('revierte el cambio optimista si la escritura falla', async () => {
-    const { repo } = fakeRepository(TEST_PACKAGES, true);
+    const { repo } = fakeRepository(TEST_PACKAGES, { failWrites: true });
     await connectRepository(repo);
     const target = first();
     updateStatus(target.id, 'REJECTED');
@@ -161,7 +217,7 @@ describe('packageStore conectado a un repositorio', () => {
   });
 
   it('retira el alta si la base de datos la rechaza', async () => {
-    const { repo } = fakeRepository(TEST_PACKAGES, true);
+    const { repo } = fakeRepository(TEST_PACKAGES, { failWrites: true });
     await connectRepository(repo);
     const pkg = addPackage({ destinationHub: 'Madrid - Coslada', weightKg: 1, priority: 'STANDARD' });
     expect(getSnapshot()[0]).toBe(pkg);
@@ -177,7 +233,7 @@ describe('packageStore conectado a un repositorio', () => {
     expect(ok.hubs).toEqual([{ id: target.id, hub: 'Zaragoza - Plaza' }]);
 
     resetStore();
-    const ko = fakeRepository(TEST_PACKAGES, true);
+    const ko = fakeRepository(TEST_PACKAGES, { failWrites: true });
     await connectRepository(ko.repo);
     const original = first().destinationHub;
     reroutePackage(first().id, 'Zaragoza - Plaza');
@@ -185,12 +241,13 @@ describe('packageStore conectado a un repositorio', () => {
     expect(first().destinationHub).toBe(original);
   });
 
-  it('resetShift recarga desde la base de datos y vacía notas e historial', async () => {
+  it('resetShift vuelve a cargar lo guardado en la base de datos', async () => {
     const { repo } = fakeRepository(TEST_PACKAGES);
     await connectRepository(repo);
     const target = first();
     updateStatus(target.id, 'REJECTED');
     addNote(target.id, 'Caja golpeada');
+    // El repositorio falso no persiste: tras recargar vuelve a su contenido inicial (vacío)
     await resetShift();
     expect(getActivitySnapshot()).toHaveLength(0);
     expect(getNotesSnapshot()).toHaveLength(0);

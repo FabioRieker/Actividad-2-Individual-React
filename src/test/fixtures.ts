@@ -3,9 +3,9 @@
  * La aplicación no importa este archivo: en ejecución todo se carga desde Supabase.
  * Replica el contenido de supabase/seed.sql y de la migración de hubs.
  */
-import type { PackageStatus, WarehousePackage } from '../models/package.model';
+import type { PackageNote, PackageStatus, WarehousePackage } from '../models/package.model';
 import type { HubRecord, LonLat } from '../services/hubs';
-import type { PackageRepository } from '../services/packageRepository';
+import type { ActivityRecord, PackageRepository } from '../services/packageRepository';
 import { connectRepository, resetStore } from '../services/packageStore';
 
 function pkg(
@@ -114,25 +114,47 @@ export const TEST_HUBS: readonly HubRecord[] = Object.freeze([
 
 export interface FakeRepository {
   readonly repo: PackageRepository;
-  readonly writes: { id: string; status: PackageStatus }[];
+  /** Cambios de estado registrados (equivale a filas insertadas en package_activity). */
+  readonly recorded: ActivityRecord[];
+  /** Ids de los cambios deshechos (filas borradas de package_activity). */
+  readonly undone: string[];
+  readonly notesAdded: PackageNote[];
   readonly created: WarehousePackage[];
   readonly hubs: { id: string; hub: string }[];
+}
+
+interface FakeOptions {
+  readonly failWrites?: boolean;
+  readonly activity?: readonly ActivityRecord[];
+  readonly notes?: readonly PackageNote[];
 }
 
 /** Repositorio en memoria que registra las escrituras; con `failWrites` todas fallan. */
 export function fakeRepository(
   packages: readonly WarehousePackage[] = TEST_PACKAGES,
-  failWrites = false,
+  options: FakeOptions = {},
 ): FakeRepository {
-  const writes: { id: string; status: PackageStatus }[] = [];
+  const recorded: ActivityRecord[] = [];
+  const undone: string[] = [];
+  const notesAdded: PackageNote[] = [];
   const created: WarehousePackage[] = [];
   const hubs: { id: string; hub: string }[] = [];
-  const result = (): Promise<void> => (failWrites ? Promise.reject(new Error('sin red')) : Promise.resolve());
+  const result = (): Promise<void> => (options.failWrites ? Promise.reject(new Error('sin red')) : Promise.resolve());
   const repo: PackageRepository = {
     list: () => Promise.resolve(packages),
     listHubs: () => Promise.resolve(TEST_HUBS),
-    setStatus: (id, status) => {
-      writes.push({ id, status });
+    listActivity: () => Promise.resolve(options.activity ?? []),
+    listNotes: () => Promise.resolve(options.notes ?? []),
+    recordStatusChange: (entry) => {
+      recorded.push(entry);
+      return result();
+    },
+    undoStatusChange: (id) => {
+      undone.push(id);
+      return result();
+    },
+    addNote: (note) => {
+      notesAdded.push(note);
       return result();
     },
     create: (p) => {
@@ -144,7 +166,7 @@ export function fakeRepository(
       return result();
     },
   };
-  return { repo, writes, created, hubs };
+  return { repo, recorded, undone, notesAdded, created, hubs };
 }
 
 /** Deja el store como tras cargar la base de datos de prueba. */
