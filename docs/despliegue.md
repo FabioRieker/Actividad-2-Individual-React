@@ -98,13 +98,13 @@ Proyecto `logitrack-express` en Supabase (región `eu-west-3`, París). Esquema 
 
 - Tabla `packages`: mismas columnas que `WarehousePackage` en snake_case, con `CHECK` para prioridad, estado, peso y formato `LTK-XXXX-ES`.
 - Tabla `package_activity`: historial de cambios de estado, rellenado por el trigger `packages_status_audit`.
-- Seguridad (RLS activado en ambas tablas): lectura pública; el rol anónimo solo tiene `UPDATE` sobre la columna `status`; `INSERT` y `DELETE` denegados. Comprobado con `curl` contra la API REST: cambiar `weight_kg` o borrar devuelve `42501 permission denied`; un estado inválido devuelve `23514` (CHECK). Los avisos de seguridad de Supabase (advisors) quedan a 0.
+- Seguridad (RLS activado en ambas tablas): lectura pública; el rol anónimo puede dar de alta paquetes solo en estado `IN_TRANSIT` (política `packages_insert_in_transit`) y tiene `UPDATE` únicamente sobre las columnas `status` y `destination_hub`; `DELETE` denegado. Las notas de inspección no se guardan: viven en memoria durante el turno. Comprobado con `curl` contra la API REST: cambiar `weight_kg` o borrar devuelve `42501 permission denied`; un estado inválido devuelve `23514` (CHECK). Los avisos de seguridad de Supabase (advisors) quedan a 0.
 
 En la app (`src/services/`):
 
 - `supabaseClient.ts` crea el cliente con `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`. Son valores públicos por diseño (van en el bundle); sin ellos la app usa los datos locales de demostración, que es lo que hacen los tests y el CI.
 - `packageRepository.ts` define el contrato `PackageRepository` y el adaptador de Supabase; valida cada fila en tiempo de ejecución antes de convertirla al modelo.
-- `packageStore.ts` aplica cada cambio de forma optimista y lo guarda en Supabase; si la escritura falla, revierte ese cambio. Ajustes muestra el origen de los datos.
+- `packageStore.ts` aplica cada cambio de estado, alta de envío o desvío de hub de forma optimista y lo guarda en Supabase; si la escritura falla, revierte ese cambio. Ajustes muestra el origen de los datos y «Restablecer turno» recarga los paquetes desde la base de datos.
 
 Variables: copiar `.env.example` a `.env.local` para `npm run dev`; en Docker se pasan como `build args` desde el entorno (`docker compose build`); en Vercel se definen como variables de entorno del proyecto (Production y Preview).
 

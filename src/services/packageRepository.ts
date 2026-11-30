@@ -6,6 +6,8 @@ import type { PackagePriority, PackageStatus, WarehousePackage } from '../models
 export interface PackageRepository {
   list(): Promise<readonly WarehousePackage[]>;
   setStatus(id: string, status: PackageStatus): Promise<void>;
+  create(pkg: WarehousePackage): Promise<void>;
+  setHub(id: string, destinationHub: string): Promise<void>;
 }
 
 const PRIORITIES: readonly PackagePriority[] = ['CRITICAL', 'STANDARD', 'LOW'];
@@ -68,7 +70,10 @@ export function rowToPackage(row: unknown): WarehousePackage | null {
 
 const COLUMNS = 'id, tracking_code, destination_hub, weight_kg, priority, status, timestamp';
 
-/** Adaptador de Supabase (PostgREST). La política RLS solo permite leer y cambiar `status`. */
+/**
+ * Adaptador de Supabase (PostgREST). Las políticas RLS permiten leer, dar de alta
+ * paquetes en tránsito y cambiar solo `status` y `destination_hub`; no se puede borrar.
+ */
 export function createSupabaseRepository(client: SupabaseClient): PackageRepository {
   return {
     async list() {
@@ -79,6 +84,22 @@ export function createSupabaseRepository(client: SupabaseClient): PackageReposit
     },
     async setStatus(id, status) {
       const { error } = await client.from('packages').update({ status }).eq('id', id);
+      if (error) throw new Error(`Supabase: ${error.message}`);
+    },
+    async create(pkg) {
+      const { error } = await client.from('packages').insert({
+        id: pkg.id,
+        tracking_code: pkg.trackingCode,
+        destination_hub: pkg.destinationHub,
+        weight_kg: pkg.weightKg,
+        priority: pkg.priority,
+        status: pkg.status,
+        timestamp: pkg.timestamp.toISOString(),
+      });
+      if (error) throw new Error(`Supabase: ${error.message}`);
+    },
+    async setHub(id, destinationHub) {
+      const { error } = await client.from('packages').update({ destination_hub: destinationHub }).eq('id', id);
       if (error) throw new Error(`Supabase: ${error.message}`);
     },
   };

@@ -1,4 +1,4 @@
-/* Actividad: registro tipo albaran, con hora en monoespaciada y marca de estado a la izquierda */
+/* Actividad: historial cronologico limpio sin barras laterales de color */
 .lt-act-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -9,7 +9,8 @@
 }
 .lt-act-toolbar p {
   margin: 0;
-  max-width: 40ch;
+  max-width: 44ch;
+  font-size: 0.9375rem;
   text-wrap: pretty;
 }
 .lt-act-list {
@@ -19,16 +20,28 @@
   padding: 0;
   list-style: none;
   background: var(--lt-surface-2);
-  border: var(--lt-rule) solid var(--lt-border);
+  border: 1px solid var(--lt-border);
+  border-radius: 2px;
 }
 .lt-act-item {
+  position: relative;
   display: grid;
   gap: var(--lt-space-1) var(--lt-space-4);
   padding: var(--lt-space-3) var(--lt-space-4);
-  border-inline-start: 10px solid var(--dot-color);
+  padding-inline-start: var(--lt-space-6);
+}
+.lt-act-item::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 14px;
+  inset-block-start: 1.15rem;
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+  background: var(--dot-color);
 }
 .lt-act-item + .lt-act-item {
-  border-top: var(--lt-rule-thin) dashed var(--lt-border-soft);
+  border-top: 1px solid var(--lt-border-soft);
 }
 .lt-act-item[data-status='IN_TRANSIT'] {
   --dot-color: var(--lt-fill-transit);
@@ -41,17 +54,17 @@
 }
 .lt-act-item__code {
   font-family: var(--lt-font-mono);
-  font-weight: 800;
+  font-weight: 700;
 }
 .lt-act-item__time {
   font-family: var(--lt-font-mono);
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
   color: var(--lt-text-muted);
 }
 @media (min-width: 640px) {
   .lt-act-item {
-    grid-template-columns: 13rem minmax(0, 1fr);
+    grid-template-columns: 12rem minmax(0, 1fr);
     grid-template-areas: 'time text';
     align-items: baseline;
   }
@@ -63,11 +76,12 @@
   display: grid;
   justify-items: start;
   gap: var(--lt-space-2);
-  min-height: min(16rem, 40dvh);
+  min-height: min(14rem, 36dvh);
   align-content: center;
-  padding: var(--lt-space-5) var(--lt-space-4);
+  padding: var(--lt-space-5);
   background: var(--lt-surface-2);
-  border: var(--lt-rule) solid var(--lt-border);
+  border: 1px solid var(--lt-border);
+  border-radius: 2px;
   color: var(--lt-text-muted);
 }
 .lt-act-empty p {
@@ -76,7 +90,10 @@
 .lt-act-empty .lt-panel__title {
   margin: 0;
   padding: 0;
-  background: none;
-  font-size: 2rem;
+  border: 0;
+  font-family: var(--lt-font-sans);
+  font-size: 1.125rem;
+  letter-spacing: -0.01em;
+  text-transform: none;
   color: var(--lt-text);
 }

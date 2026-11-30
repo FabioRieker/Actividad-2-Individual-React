@@ -1,36 +1,65 @@
-/* Barra de pestanas inferior: barra negra a ras, rotulos en mayusculas condensadas y bloque naranja en la activa */
+/* Barra de pestanas inferior: sobria, con indicador deslizante animado */
 ion-tab-bar {
   --background: var(--lt-bar-bg);
-  --border: var(--lt-rule) solid var(--lt-signal);
-  --color: var(--lt-bar-text);
-  --color-selected: var(--lt-on-accent);
-  min-height: 4rem;
-  padding: 0;
+  --border: 1px solid var(--lt-border);
+  --color: var(--lt-bar-muted);
+  --color-selected: var(--lt-bar-text);
+  min-height: 3.75rem;
+  padding-inline: var(--lt-space-2);
   background: var(--lt-bar-bg);
-  border-top: var(--lt-rule) solid var(--lt-signal);
+  border-top: 1px solid var(--lt-border);
   contain: none;
 }
 ion-tab-button {
-  --color: var(--lt-bar-text);
-  --color-selected: var(--lt-on-accent);
+  position: relative;
+  --color: var(--lt-bar-muted);
+  --color-selected: var(--lt-bar-text);
   --background-focused: transparent;
   --ripple-color: transparent;
   flex: 1 1 0;
-  max-width: none;
-  min-height: 4rem;
+  max-width: 11rem;
+  min-height: 3.75rem;
   margin: 0;
   border-radius: 0;
-  font-size: 1rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
-ion-tab-button + ion-tab-button {
-  border-inline-start: var(--lt-rule-thin) solid oklch(0.3 0.003 95);
+ion-tab-button::before {
+  content: '';
+  position: absolute;
+  inset: 0 var(--lt-space-4) auto var(--lt-space-4);
+  height: 2px;
+  background: var(--lt-accent-fill);
+  transform: scaleX(0);
+  transform-origin: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  ion-tab-button::before {
+    transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  ion-tab-button ion-icon {
+    transition:
+      transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 160ms var(--lt-ease-out);
+  }
+}
+ion-tab-button.tab-selected::before {
+  transform: scaleX(1);
 }
 ion-tab-button.tab-selected {
-  background: var(--lt-signal);
-  color: var(--lt-on-accent);
+  color: var(--lt-bar-text);
+  font-weight: 700;
+}
+ion-tab-button.tab-selected ion-icon {
+  color: var(--lt-accent-text);
+  transform: translateY(-1px);
 }
 ion-tab-button ion-icon {
-  font-size: 1.5rem;
+  font-size: 1.25rem;
+  margin-bottom: 2px;
+}
+ion-tab-button ion-label {
+  font-size: 0.75rem;
+  text-transform: none;
 }

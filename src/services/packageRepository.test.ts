@@ -5,10 +5,15 @@ import type { PackageStatus, WarehousePackage } from '../models/package.model';
 import { rowToPackage } from './packageRepository';
 import type { PackageRepository } from './packageRepository';
 import {
+  addPackage,
   connectRepository,
   getActivitySnapshot,
   getDataSourceSnapshot,
+  getNotesSnapshot,
   getSnapshot,
+  addNote,
+  reroutePackage,
+  resetShift,
   resetStore,
   undoLast,
   updateStatus,
@@ -53,14 +58,25 @@ describe('rowToPackage', () => {
 
 function fakeRepository(packages: readonly WarehousePackage[], failWrites = false) {
   const writes: { id: string; status: PackageStatus }[] = [];
+  const created: WarehousePackage[] = [];
+  const hubs: { id: string; hub: string }[] = [];
+  const result = () => (failWrites ? Promise.reject(new Error('sin red')) : Promise.resolve());
   const repo: PackageRepository = {
     list: () => Promise.resolve(packages),
     setStatus: (id, status) => {
       writes.push({ id, status });
-      return failWrites ? Promise.reject(new Error('sin red')) : Promise.resolve();
+      return result();
+    },
+    create: (pkg) => {
+      created.push(pkg);
+      return result();
+    },
+    setHub: (id, hub) => {
+      hubs.push({ id, hub });
+      return result();
     },
   };
-  return { repo, writes };
+  return { repo, writes, created, hubs };
 }
 
 function first(): WarehousePackage {
@@ -90,6 +106,8 @@ describe('packageStore conectado a un repositorio', () => {
     await connectRepository({
       list: () => Promise.reject(new Error('caída')),
       setStatus: () => Promise.resolve(),
+      create: () => Promise.resolve(),
+      setHub: () => Promise.resolve(),
     });
     expect(getSnapshot()).toBe(before);
     expect(getDataSourceSnapshot()).toBe('error');
@@ -117,5 +135,52 @@ describe('packageStore conectado a un repositorio', () => {
     expect(first().status).toBe(target.status);
     expect(getActivitySnapshot()).toHaveLength(0);
     expect(getDataSourceSnapshot()).toBe('error');
+  });
+
+  it('guarda las altas continuando la serie de códigos cargada', async () => {
+    const { repo, created } = fakeRepository(getSnapshot());
+    await connectRepository(repo);
+    const pkg = addPackage({ destinationHub: ' Bilbao - Zamudio ', weightKg: 3.456, priority: 'LOW' });
+    expect(pkg.trackingCode).toBe('LTK-0009-ES');
+    expect(pkg.destinationHub).toBe('Bilbao - Zamudio');
+    expect(pkg.weightKg).toBe(3.46);
+    expect(created).toEqual([pkg]);
+  });
+
+  it('retira el alta si la base de datos la rechaza', async () => {
+    const { repo } = fakeRepository(getSnapshot(), true);
+    await connectRepository(repo);
+    const pkg = addPackage({ destinationHub: 'Madrid - Coslada', weightKg: 1, priority: 'STANDARD' });
+    expect(getSnapshot()[0]).toBe(pkg);
+    await flush();
+    expect(getSnapshot().some((p) => p.id === pkg.id)).toBe(false);
+  });
+
+  it('guarda el desvío de hub y lo revierte si falla', async () => {
+    const ok = fakeRepository(getSnapshot());
+    await connectRepository(ok.repo);
+    const target = first();
+    reroutePackage(target.id, 'Zaragoza - Plaza');
+    expect(ok.hubs).toEqual([{ id: target.id, hub: 'Zaragoza - Plaza' }]);
+
+    resetStore();
+    const ko = fakeRepository(getSnapshot(), true);
+    await connectRepository(ko.repo);
+    const original = first().destinationHub;
+    reroutePackage(first().id, 'Zaragoza - Plaza');
+    await flush();
+    expect(first().destinationHub).toBe(original);
+  });
+
+  it('resetShift recarga desde la base de datos y vacía notas e historial', async () => {
+    const { repo } = fakeRepository(getSnapshot());
+    await connectRepository(repo);
+    const target = first();
+    updateStatus(target.id, 'REJECTED');
+    addNote(target.id, 'Caja golpeada');
+    await resetShift();
+    expect(getActivitySnapshot()).toHaveLength(0);
+    expect(getNotesSnapshot()).toHaveLength(0);
+    expect(getDataSourceSnapshot()).toBe('remote');
   });
 });
