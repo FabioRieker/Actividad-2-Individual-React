@@ -1,0 +1,249 @@
+/* PackageCard.css - placa de identificacion de paquete (article.lt-card)
+   La disposicion depende del ancho del contenedor (.lt-card-host), no del viewport. */
+
+.lt-card-host {
+  container: lt-card / inline-size;
+}
+
+.lt-card {
+  --band-h: 14px;
+  --band-bg: var(--lt-fill-transit);
+  --card-pad: clamp(1rem, 4.5cqi, 1.5rem);
+  position: relative;
+  display: grid;
+  gap: var(--lt-space-3);
+  padding: calc(var(--band-h) + var(--card-pad)) var(--card-pad) var(--card-pad);
+  overflow: hidden;
+  background: var(--lt-surface-2);
+  color: var(--lt-text);
+  border: var(--lt-rule) solid var(--lt-border);
+  border-radius: 0;
+}
+.lt-card[data-status='inspected'] {
+  --band-bg: var(--lt-fill-inspected);
+}
+
+/* Banda superior de estado: gris (transito), verde macizo (inspeccionado), franjas de peligro (rechazado).
+   Es decorativa: el texto del estado va siempre en la etiqueta sobre fondo solido. */
+.lt-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: var(--band-h);
+  background: var(--band-bg);
+}
+.lt-card[data-status='rejected']::before {
+  inset-inline: -28px 0;
+  background: repeating-linear-gradient(-45deg, var(--lt-ink) 0 14px, var(--lt-stop) 14px 28px);
+}
+
+.lt-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lt-space-2) var(--lt-space-3);
+}
+
+.lt-card__code {
+  margin: 0;
+  font-family: var(--lt-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-size: clamp(1.125rem, 6cqi, 1.75rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 0;
+  color: var(--lt-text);
+  overflow-wrap: anywhere;
+}
+
+/* Placa de datos: celdas separadas por reglas; destino a todo el ancho, luego peso, fecha y prioridad */
+.lt-card__meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  border-top: var(--lt-rule-thin) solid var(--lt-border);
+}
+.lt-card__meta > div {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--lt-space-2) var(--lt-space-2) var(--lt-space-2) 0;
+}
+.lt-card__meta > div:first-child {
+  grid-column: 1 / -1;
+  border-bottom: var(--lt-rule-thin) solid var(--lt-border-soft);
+}
+.lt-card__meta > div + div + div {
+  padding-inline-start: var(--lt-space-2);
+  border-inline-start: var(--lt-rule-thin) solid var(--lt-border-soft);
+}
+.lt-card__meta dt {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--lt-text-muted);
+}
+.lt-card__meta dd {
+  margin: 0;
+  font-stretch: 75%;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
+  color: var(--lt-text);
+  overflow-wrap: anywhere;
+}
+.lt-card__meta > div:first-child dd {
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+
+/* Prioridad con flecha de senal: ALTA en naranja */
+.lt-priority::before {
+  content: '▬ ' / '';
+  font-weight: 800;
+}
+.lt-priority--high {
+  color: var(--lt-priority-high);
+  font-weight: 800;
+}
+.lt-priority--high::before {
+  content: '▲ ' / '';
+}
+.lt-priority--medium::before {
+  content: '▶ ' / '';
+}
+.lt-priority--low {
+  color: var(--lt-priority-low);
+}
+.lt-priority--low::before {
+  content: '▼ ' / '';
+}
+
+/* Enlace del codigo: subrayado grueso naranja */
+.lt-card__code .lt-pkg-link {
+  text-decoration-thickness: 3px;
+  text-decoration-color: var(--lt-signal);
+  text-underline-offset: 6px;
+}
+
+/* Acciones: rectangulares, altas; primario naranja con texto negro, secundario con contorno grueso */
+.lt-card__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--lt-space-3);
+}
+.lt-btn-inspect,
+.lt-btn-reject {
+  --border-radius: 0;
+  --padding-start: var(--lt-space-2);
+  --padding-end: var(--lt-space-2);
+  --border-style: solid;
+  --border-width: var(--lt-rule);
+  min-height: 56px;
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.lt-btn-inspect {
+  --background: var(--lt-action-ok-bg);
+  --background-hover: var(--lt-action-ok-bg);
+  --background-activated: var(--lt-action-ok-bg);
+  --color: var(--lt-action-ok-fg);
+  --color-hover: var(--lt-action-ok-fg);
+  --border-color: var(--lt-ink);
+}
+.lt-btn-reject {
+  --background: transparent;
+  --background-hover: transparent;
+  --background-activated: transparent;
+  --color: var(--lt-text);
+  --color-hover: var(--lt-text);
+  --border-color: var(--lt-border-control);
+}
+
+/* Estado actual: boton inactivo, atenuado, rayado y tachado (aria-disabled va en el boton nativo) */
+.lt-btn-inspect.is-inactive,
+.lt-btn-reject.is-inactive {
+  --background:
+    repeating-linear-gradient(
+      135deg,
+      transparent 0 6px,
+      light-dark(rgb(0 0 0 / 0.16), rgb(255 255 255 / 0.16)) 6px 8px
+    ),
+    var(--lt-surface-3);
+  --background-hover: var(--lt-surface-3);
+  --background-activated: var(--lt-surface-3);
+  --color: var(--lt-text-muted);
+  --color-hover: var(--lt-text-muted);
+  --border-color: var(--lt-border-soft);
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.lt-btn-inspect.is-inactive::part(native),
+.lt-btn-reject.is-inactive::part(native) {
+  text-decoration: line-through;
+  text-decoration-thickness: 3px;
+}
+
+/* Contenedor ancho (>= 520 px): datos a la izquierda, acciones a la derecha */
+@container lt-card (min-width: 32.5rem) {
+  .lt-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'head actions'
+      'meta actions';
+    column-gap: var(--lt-space-5);
+    align-items: start;
+  }
+  .lt-card__head {
+    grid-area: head;
+    justify-content: flex-start;
+  }
+  .lt-card__meta {
+    grid-area: meta;
+  }
+  .lt-card__actions {
+    grid-area: actions;
+    grid-template-columns: minmax(11rem, 1fr);
+    align-self: center;
+  }
+}
+
+/* Contenedor estrecho (movil pequeno): botones apilados para que el texto quepa */
+@container lt-card (max-width: 22.5rem) {
+  .lt-card__actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Movimiento: sello y franjas al cambiar de estado; pulsacion mecanica de botones */
+.lt-card.is-stamping .lt-tag,
+.lt-card.is-stamping:not([data-status='rejected'])::before {
+  animation: lt-stamp var(--lt-dur-2) var(--lt-ease-out) both;
+}
+.lt-card.is-stamping[data-status='rejected']::before {
+  animation: lt-slide var(--lt-dur-2) var(--lt-ease-out) both;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lt-btn-inspect,
+  .lt-btn-reject {
+    transition:
+      transform var(--lt-dur-1) var(--lt-ease-out),
+      opacity var(--lt-dur-1) var(--lt-ease-out);
+  }
+}
+@media (hover: hover) {
+  .lt-btn-inspect:not(.is-inactive):hover,
+  .lt-btn-reject:not(.is-inactive):hover {
+    opacity: 0.88;
+  }
+}
+.lt-btn-inspect:not(.is-inactive):active,
+.lt-btn-reject:not(.is-inactive):active {
+  transform: translateY(1px);
+}
