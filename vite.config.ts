@@ -32,8 +32,10 @@ function preloadCriticalFonts(): Plugin {
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), preloadCriticalFonts()],
   build: {
+    // Un único CSS: evita la cascada de hojas por ruta que retrasa el primer pintado
+    cssCodeSplit: false,
     rolldownOptions: {
       treeshake: {
         // @ionic/core/components no declara "sideEffects": false en package.json aunque sus
