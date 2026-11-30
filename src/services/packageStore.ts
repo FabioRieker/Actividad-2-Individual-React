@@ -1,6 +1,12 @@
 import { useSyncExternalStore } from 'react';
 
-import type { ActivityEntry, PackageStatus, WarehousePackage } from '../models/package.model';
+import type {
+  ActivityEntry,
+  NewPackageInput,
+  PackageNote,
+  PackageStatus,
+  WarehousePackage,
+} from '../models/package.model';
 
 function createMock(): readonly WarehousePackage[] {
   const packages: readonly WarehousePackage[] = [
@@ -82,11 +88,14 @@ function createMock(): readonly WarehousePackage[] {
 
 /**
  * Estado privado del módulo; los arrays nunca se mutan, solo se reemplazan por una
- * copia nueva en `updateStatus` y `undoLast`.
+ * copia nueva en cada operación.
  */
 let state: readonly WarehousePackage[] = createMock();
 let history: readonly ActivityEntry[] = Object.freeze([]);
+let notes: readonly PackageNote[] = Object.freeze([]);
 let entrySeq = 0;
+let pkgSeq = 8;
+let noteSeq = 0;
 const listeners = new Set<() => void>();
 
 function notify(): void {
@@ -95,6 +104,11 @@ function notify(): void {
 
 function setStatus(id: string, status: PackageStatus): void {
   state = Object.freeze(state.map((p) => (p.id === id ? Object.freeze({ ...p, status }) : p)));
+}
+
+function nextUuid(seq: number): string {
+  const hex = seq.toString(16).padStart(4, '0');
+  return `8a4d2f90-3c1b-4e7a-9b20-1d4e6f8a${hex}`;
 }
 
 export function subscribe(listener: () => void): () => void {
@@ -111,6 +125,11 @@ export function getSnapshot(): readonly WarehousePackage[] {
 /** Historial cronológico (el más antiguo primero) de cambios de estado. */
 export function getActivitySnapshot(): readonly ActivityEntry[] {
   return history;
+}
+
+/** Notas de inspección registradas por los operarios. */
+export function getNotesSnapshot(): readonly PackageNote[] {
+  return notes;
 }
 
 /**
@@ -136,6 +155,52 @@ export function updateStatus(id: string, newStatus: PackageStatus): void {
   notify();
 }
 
+/** Registra un nuevo paquete en tránsito con código secuencial LTK-XXXX-ES. */
+export function addPackage(input: NewPackageInput): WarehousePackage {
+  pkgSeq += 1;
+  const weight = Math.max(0.1, Math.round(input.weightKg * 100) / 100);
+  const created: WarehousePackage = Object.freeze({
+    id: nextUuid(pkgSeq),
+    trackingCode: `LTK-${String(pkgSeq).padStart(4, '0')}-ES`,
+    destinationHub: input.destinationHub.trim(),
+    weightKg: weight,
+    priority: input.priority,
+    status: 'IN_TRANSIT',
+    timestamp: new Date(),
+  });
+  state = Object.freeze([created, ...state]);
+  notify();
+  return created;
+}
+
+/** Reasigna el hub de destino de un paquete existente sin mutarlo. */
+export function reroutePackage(id: string, destinationHub: string): void {
+  const target = state.find((p) => p.id === id);
+  const cleanHub = destinationHub.trim();
+  if (!target || !cleanHub || target.destinationHub === cleanHub) {
+    return;
+  }
+  state = Object.freeze(state.map((p) => (p.id === id ? Object.freeze({ ...p, destinationHub: cleanHub }) : p)));
+  notify();
+}
+
+/** Añade una nota de inspección con marca temporal a un paquete. */
+export function addNote(packageId: string, text: string): void {
+  const clean = text.trim();
+  if (!clean || !state.some((p) => p.id === packageId)) {
+    return;
+  }
+  noteSeq += 1;
+  const note: PackageNote = Object.freeze({
+    id: `note-${noteSeq}`,
+    packageId,
+    text: clean,
+    at: new Date(),
+  });
+  notes = Object.freeze([note, ...notes]);
+  notify();
+}
+
 /** Revierte el último cambio registrado y lo retira del historial. Devuelve la entrada revertida. */
 export function undoLast(): ActivityEntry | undefined {
   const last = history[history.length - 1];
@@ -148,11 +213,14 @@ export function undoLast(): ActivityEntry | undefined {
   return last;
 }
 
-/** Restablece el mock inicial y vacía el historial (uso en tests). */
+/** Restablece el mock inicial y vacía historial y notas (uso en tests y reinicio de turno). */
 export function resetStore(): void {
   state = createMock();
   history = Object.freeze([]);
+  notes = Object.freeze([]);
   entrySeq = 0;
+  pkgSeq = 8;
+  noteSeq = 0;
   notify();
 }
 
@@ -164,4 +232,9 @@ export function usePackages(): readonly WarehousePackage[] {
 /** Hook de lectura reactiva del historial de cambios. */
 export function useActivity(): readonly ActivityEntry[] {
   return useSyncExternalStore(subscribe, getActivitySnapshot);
+}
+
+/** Hook de lectura reactiva de las notas de inspección. */
+export function useNotes(): readonly PackageNote[] {
+  return useSyncExternalStore(subscribe, getNotesSnapshot);
 }

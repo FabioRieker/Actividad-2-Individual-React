@@ -13,6 +13,7 @@ import { useState } from 'react';
 import packageInfo from '../../package.json';
 import { useFocusHeading } from '../hooks/useFocusHeading';
 import { usePageEnter } from '../hooks/usePageEnter';
+import { resetStore, usePackages } from '../services/packageStore';
 import { applyTheme, getStoredTheme, isThemePreference, saveTheme } from '../services/theme';
 import type { ThemePreference } from '../services/theme';
 import './PageShell.css';
@@ -27,7 +28,26 @@ const THEME_OPTIONS: readonly { readonly value: ThemePreference; readonly label:
 const Settings: React.FC = () => {
   const headingRef = useFocusHeading();
   const mainRef = usePageEnter<HTMLElement>();
+  const packages = usePackages();
   const [theme, setTheme] = useState<ThemePreference>(getStoredTheme);
+  const [feedback, setFeedback] = useState('');
+
+  const handleExport = (): void => {
+    const payload = JSON.stringify(packages, null, 2);
+    const blob = new Blob([payload], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'logitrack-manifiesto.json';
+    link.click();
+    URL.revokeObjectURL(url);
+    setFeedback(`Manifiesto exportado (${packages.length} paquetes).`);
+  };
+
+  const handleReset = (): void => {
+    resetStore();
+    setFeedback('Turno restablecido al lote inicial de 8 paquetes.');
+  };
 
   return (
     <IonPage className="lt-page">
@@ -40,7 +60,7 @@ const Settings: React.FC = () => {
           </IonTitle>
         </IonToolbar>
       </IonHeader>
-      <IonContent fullscreen className="lt-page__content">
+      <IonContent className="lt-page__content">
         <main className="lt-page__main" ref={mainRef}>
           <section className="lt-panel" aria-labelledby="set-theme">
             <h2 className="lt-panel__title" id="set-theme">
@@ -68,6 +88,29 @@ const Settings: React.FC = () => {
               ))}
             </IonSegment>
           </section>
+
+          <section className="lt-panel" aria-labelledby="set-data">
+            <h2 className="lt-panel__title" id="set-data">
+              Datos del turno
+            </h2>
+            <p className="lt-muted lt-set-hint">
+              Descarga el manifiesto actual en JSON o restablece el lote inicial de demostración.
+            </p>
+            <div className="lt-set-actions">
+              <button type="button" className="lt-btn" onClick={handleExport}>
+                Exportar manifiesto (JSON)
+              </button>
+              <button type="button" className="lt-btn" onClick={handleReset}>
+                Restablecer turno
+              </button>
+            </div>
+            {feedback && (
+              <p className="lt-set-feedback" role="status">
+                {feedback}
+              </p>
+            )}
+          </section>
+
           <section className="lt-panel" aria-labelledby="set-about">
             <h2 className="lt-panel__title" id="set-about">
               Acerca de
